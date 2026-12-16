@@ -219,7 +219,7 @@ The layers button (top right of the map) has optional overlays; your choice is r
   then the busiest bands in turn. Every band's last result is kept, so the layer shows at once.
 
 **Who transmits around here** (OpenStreetMap, via the free Overpass API): six more layers for the area in
-view, once you're zoomed in to roughly 250 km across. Click a dot for its name, operator, tower type,
+view, once you're zoomed in to roughly 150 km across. Click a dot for its name, operator, tower type,
 frequency or callsign where mapped, and a link to the OpenStreetMap object.
 
 | Layer | What it shows |

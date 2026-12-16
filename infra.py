@@ -12,7 +12,7 @@ import json, math, threading, time, urllib.parse, urllib.request
 URLS = ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter',
         'https://z.overpass-api.de/api/interpreter']
 UA = {'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'}
-MAX_AREA_DEG2 = 6.0          # about 250 x 250 km at mid latitudes; larger views must zoom in
+MAX_AREA_DEG2 = 2.5          # about 150 x 180 km at mid latitudes; larger views must zoom in
 STEP = 0.5                   # areas snap to this grid so nearby views share the cache
 
 KINDS = {
@@ -69,48 +69,108 @@ def _desc(t):
     return out[:8]
 
 
+import re as _re
+_CARRIERS = _re.compile(r'Verizon|AT&T|T-Mobile|Sprint|US Cellular|Vodafone|Orange|Telekom|O2|EE|Three|Rogers|Bell|'
+                        r'Telus|Telstra|Optus|Movistar|Claro|TIM|Airtel|Jio|American Tower|Crown Castle|SBA|Cellnex', _re.I)
+
+
+def _kinds_of(t):
+    """Which layers an OpenStreetMap object belongs to (mirrors the queries in KINDS)."""
+    k = set()
+    mm, tt = t.get('man_made', ''), t.get('tower:type', '')
+    if (mm in ('mast', 'tower') and _re.search('communication|broadcast|radar', tt)) or mm == 'antenna' \
+            or t.get('communication:radio') == 'yes' or t.get('communication:television') == 'yes' \
+            or t.get('communication:microwave') == 'yes' or (mm == 'monitoring_station' and t.get('monitoring:radio')):
+        k.add('broadcast')
+    if t.get('communication:mobile_phone') or t.get('telecom') == 'antenna' \
+            or (tt == 'communication' and _CARRIERS.search(t.get('operator', ''))):
+        k.add('cell')
+    if t.get('landuse') == 'military' or t.get('military') in ('base', 'airfield', 'naval_base', 'barracks', 'office',
+                                                               'range', 'training_area', 'bunker'):
+        k.add('military')
+    if t.get('amenity') in ('police', 'fire_station', 'townhall') or t.get('emergency') == 'ambulance_station' \
+            or (t.get('office') == 'government' and _re.search('emergency|police|fire|public_safety', t.get('government', ''))):
+        k.add('public')
+    if t.get('aeroway') in ('aerodrome', 'heliport', 'navigationaid') or mm == 'beacon':
+        k.add('air')
+    if t.get('club') == 'amateur_radio' or t.get('repeater') \
+            or (mm in ('mast', 'tower', 'antenna') and (t.get('communication:amateur_radio') or t.get('communication:radio_amateur') == 'yes')):
+        k.add('ham')
+    return k
+
+
+_pending = {}
+
+
+def _area(s, w, n, e):
+    """All six layers for one area in a single Overpass query, cached a day."""
+    key = (s, w, n, e)
+    with _lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < 86400:
+            return hit[1]
+        ev = _pending.get(key)
+        if ev is None:
+            ev = _pending[key] = threading.Event(); owner = True
+        else:
+            owner = False
+    if not owner:                                   # another layer is already fetching this area
+        ev.wait(400)
+        with _lock:
+            hit = _cache.get(key)
+        return hit[1] if hit else {'error': 'OpenStreetMap (Overpass) did not answer'}
+    try:
+        bbox = '(%.3f,%.3f,%.3f,%.3f)' % (s, w, n, e)
+        stmts = [x for _, qs in KINDS.values() for x in qs]
+        q = '[out:json][timeout:120];(' + ''.join(x + bbox + ';' for x in stmts) + ');out center tags 8000;'
+        raw, err = None, None
+        with _net:                                  # one Overpass query at a time
+            for url in URLS + URLS[:1]:             # the main server, its mirrors, then the main one again
+                if err and url == URLS[0]:
+                    time.sleep(10)
+                try:
+                    req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers=UA)
+                    raw = json.load(urllib.request.urlopen(req, timeout=150))
+                    break
+                except urllib.error.HTTPError as x:
+                    err = 'busy (HTTP %d)' % x.code
+                except Exception as x:
+                    err = 'no answer (%s)' % x
+        if raw is None:
+            return {'error': 'OpenStreetMap (Overpass) is %s; try again in a minute' % err}
+        by = {k: [] for k in KINDS}
+        seen = set()
+        for el in raw.get('elements', []):
+            la = el.get('lat', (el.get('center') or {}).get('lat'))
+            lo = el.get('lon', (el.get('center') or {}).get('lon'))
+            if la is None or (el['type'], el['id']) in seen:
+                continue
+            seen.add((el['type'], el['id']))
+            t = el.get('tags', {})
+            name = t.get('name') or t.get('callsign') or t.get('ref') or t.get('operator') or ''
+            pt = [round(la, 5), round(lo, 5), name[:80], _desc(t), '%s/%d' % (el['type'], el['id'])]
+            for k in _kinds_of(t):
+                by[k].append(pt)
+        d = {'by': by, 'truncated': len(seen) >= 8000}
+        with _lock:
+            _cache[key] = (time.time(), d)
+        return d
+    finally:
+        with _lock:
+            _pending.pop(key, None)
+        ev.set()
+
+
 def features(kind, s, w, n, e):
     if kind not in KINDS:
         return {'error': 'unknown layer'}
     s, w, n, e = _snap(s, w, n, e)
     if (n - s) * (e - w) > MAX_AREA_DEG2:
         return {'zoom_in': True, 'label': KINDS[kind][0]}
-    key = (kind, s, w, n, e)
-    with _lock:
-        hit = _cache.get(key)
-        if hit and time.time() - hit[0] < 86400:
-            return hit[1]
-    bbox = '(%.3f,%.3f,%.3f,%.3f)' % (s, w, n, e)
-    q = '[out:json][timeout:80];(' + ''.join(x + bbox + ';' for x in KINDS[kind][1]) + ');out center tags 2000;'
-    raw, err = None, None
-    with _net:                                      # one Overpass query at a time
-        for url in URLS + URLS[:1]:                 # the main server, its mirrors, then the main one again
-            if err and url == URLS[0]:
-                time.sleep(10)
-            try:
-                req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers=UA)
-                raw = json.load(urllib.request.urlopen(req, timeout=90))
-                break
-            except urllib.error.HTTPError as x:
-                err = 'busy (HTTP %d)' % x.code
-            except Exception as x:
-                err = 'no answer (%s)' % x
-    if raw is None:
-        return {'error': 'OpenStreetMap (Overpass) is %s; try again in a minute' % err}
-    pts, seen = [], set()
-    for el in raw.get('elements', []):
-        la = el.get('lat', (el.get('center') or {}).get('lat'))
-        lo = el.get('lon', (el.get('center') or {}).get('lon'))
-        if la is None or (el['type'], el['id']) in seen:
-            continue
-        seen.add((el['type'], el['id']))
-        t = el.get('tags', {})
-        name = t.get('name') or t.get('callsign') or t.get('ref') or t.get('operator') or ''
-        pts.append([round(la, 5), round(lo, 5), name[:80], _desc(t), '%s/%d' % (el['type'], el['id'])])
-    d = {'label': KINDS[kind][0], 'bbox': [s, w, n, e], 'points': pts, 'truncated': len(pts) >= 2000}
-    with _lock:
-        _cache[key] = (time.time(), d)
-    return d
+    a = _area(s, w, n, e)
+    if 'error' in a:
+        return a
+    return {'label': KINDS[kind][0], 'bbox': [s, w, n, e], 'points': a['by'][kind], 'truncated': a['truncated']}
 
 
 if __name__ == '__main__':
