@@ -1,23 +1,111 @@
-# kiwitdoa
+<p align="center"><img src="webui/tesla.webp" width="120" alt=""></p>
 
-Locate an HF (0–30 MHz) transmitter by **time difference of arrival** (TDoA), using public KiwiSDR
-receivers. KiwiSDRs stamp their IQ samples with GPS time. `kiwitdoa` records the same frequency from
-several of them at once, cross-correlates each pair of recordings to get the arrival-time
-differences, and searches the globe for the position that best explains them.
+<h1 align="center">FrequencyScanner</h1>
 
-Needs Python 3 with `numpy`, `scipy` and `matplotlib`. Recording uses the bundled copy of
-[kiwiclient](https://github.com/jks-prv/kiwiclient) in `vendor/kiwiclient`.
+<p align="center"><i>"If you want to find the secrets of the universe, think in terms of energy, frequency and vibration."</i><br>Nikola Tesla</p>
 
-## Web UI
+Listen to shortwave radio through hundreds of public KiwiSDR receivers around the world, see what's on
+any frequency and who's broadcasting it, and **find where a transmitter is** by time difference of
+arrival (TDoA): the same signal recorded on several GPS-timed receivers at once, its arrival-time
+differences measured, and the one place on Earth that explains them all worked out.
+
+Everything runs locally: a small Python server on your PC and a page in your browser at
+http://localhost:8090/.
+
+![Listening to the BBC on 5975 kHz from a receiver in the Netherlands](docs/main.jpg)
+
+*Listening to the BBC World Service on 5975 kHz through a receiver in the Netherlands. The waterfall shows
+the 49 m broadcast band with every scheduled station labelled; the side panel says what the band is for and
+who's on air; the dashed line runs to the transmitter at A'Seela, Oman.*
+
+## What it does
+
+- **A world map of public receivers.** Every KiwiSDR that's online, coloured by whether you can listen,
+  locate with it, or it's full. On start-up it connects to the receiver nearest you.
+- **A full radio.** Live RF waterfall you can click to tune, drag and zoom, an amber VFO dial, AM / SSB /
+  CW / NBFM, an analog S-meter, band presets, next / previous signal, **Scan** with automatic mode
+  detection, and bookmarks with labels.
+- **Rewind and record.** The last 5 minutes of audio and waterfall are kept: pause, scrub back, jump
+  forward, return to live. **⏺ Rec** saves to MP3, starting from wherever you're listening, even in the past.
+- **What's on this frequency.** The ITU band plan (who the frequency belongs to: broadcasting, aviation,
+  maritime, military, amateur, time signals...), well-known channels (distress, HFGCS, VOLMET, weather fax,
+  FT8 / FT4 / WSPR / JS8...), over-the-horizon and ocean radars, and every station the
+  [EiBi](http://www.eibispace.de/) shortwave schedule lists on air right now, with the transmitter site
+  drawn on the map. State and government broadcasters are labelled.
+- **Live decoding.** Speech is transcribed on your own machine by OpenAI Whisper, and **translated to
+  English** when it's another language. Morse is decoded by a built-in CW decoder. Callsigns are picked out of
+  both (including spoken phonetics like "whiskey one alpha whiskey"), looked up, and put on the map.
+- **Propagation layers.** Sun position and night shading, greyline, MUF and foF2 maps from live
+  ionosondes, the aurora oval, D-layer absorption, and live WSPR and PSK Reporter paths on the band you're tuned to.
+- **◎ Locate.** One button. It picks receivers around the likely transmitter, checks which ones actually
+  hear it, records them simultaneously, solves for the position and checks the answer against the schedule.
+
+## Screenshots
+
+**Locate.** WWCR on 5935 kHz, solved from 5 receivers. The fix (blue pin, with likelihood contours) is
+40 km from WWCR's real transmitter in Nashville, Tennessee; the panel shows that it matches the
+schedule and the time difference measured for each pair of receivers.
+
+![Locate result for WWCR, 40 km from the transmitter](docs/locate.jpg)
+
+**Propagation.** On 20 m FT8 (14.074 MHz): MUF contours from live ionosondes, night shading, and every
+PSK Reporter path heard in the last 15 minutes, nearly 4,000 of them.
+
+![MUF map and PSK Reporter paths on 20 m](docs/propagation.jpg)
+
+**Start-up.** Shown while the page finds you and connects to the nearest receiver; it closes when audio
+is playing.
+
+![Loading screen](docs/loading.jpg)
+
+## Install and run
+
+You need Python 3.10 or newer.
 
 ```
-python webui_server.py            # then open http://127.0.0.1:8090/
+pip install numpy scipy matplotlib
+python webui_server.py
 ```
 
-A dark map of every public KiwiSDR:
-- **Green:** TDoA-capable with a free slot.
-- **Blue:** listen-only.
-- **Grey:** full, or doesn't cover the frequency.
+Then open http://localhost:8090/. The server only accepts connections from your own computer.
+
+Optional extras:
+
+| For | Install |
+|---|---|
+| MP3 recording | [ffmpeg](https://ffmpeg.org/) on your PATH |
+| Speech-to-text and translation | `pip install openai-whisper` (a CUDA build of PyTorch makes it fast; it falls back to a smaller model on CPU) |
+
+The first start downloads the EiBi schedule, the callsign prefix list and the KiwiSDR reference sites
+into `data/`. Recording to the receivers uses the bundled copy of
+[kiwiclient](https://github.com/jks-prv/kiwiclient) in `vendor/kiwiclient` (GPL-2.0).
+
+## How Locate works
+
+KiwiSDRs stamp their samples with GPS time to within about a microsecond. A radio signal reaches
+receivers at different distances at different moments, so every pair of receivers that hears the same
+transmission gives a time difference, and each time difference puts the transmitter somewhere on a curve
+on the globe. With four to six receivers around it, the curves cross in one place.
+
+1. **Choose receivers.** If the schedule lists a station on air on your frequency, Locate centres on its
+   transmitter site; otherwise on the receiver you're listening to. It takes up to 14 candidates
+   400–2,600 km away, spread around that point.
+2. **Test listen.** Each candidate is heard for 6 seconds and scored on how clearly it carries the
+   signal's modulation. The six best that surround the target are kept.
+3. **Record.** 30 seconds of GPS-timed IQ from all six at the same moment.
+4. **Correlate.** Every pair of recordings is cross-correlated on the signal's envelope to find the delay.
+   Pairs that disagree with the rest are thrown out (for any three receivers, two delays must add up to the
+   third).
+5. **Solve.** A search over the whole globe, trying both straight ground-wave paths and paths bouncing off
+   the ionosphere, for the place that best explains the delays.
+6. **Check.** The answer is compared with the transmitters the schedule lists on that frequency, and you're
+   warned if it's far from all of them.
+
+It takes about 2½ minutes. On real broadcasters with known sites it has come within **30–40 km**
+(details below). It needs a signal with plenty of modulation: speech, music or data. A bare carrier
+like WWV's has no timing information to correlate.
+
+## The web UI in detail
 
 **Listen.** Click a receiver, then **▶ Listen**. The radio panel under the map shows:
 

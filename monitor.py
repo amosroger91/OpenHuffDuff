@@ -282,6 +282,10 @@ class _Morse:
         if self.text and not self.text.endswith(' ') and gap > 5 * self.dit:
             self.text += ' '
             self.mon.cw_partial(self.text)
+            if len(self.text) > 60:                  # long over: break the line at a word, so callsigns get found
+                self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit))
+                self.text = ''
+                self.mon.cw_partial('')
         if self.text.strip() and gap > 4.0:          # a pause: the line is finished
             self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit))
             self.text = ''
