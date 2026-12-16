@@ -145,6 +145,14 @@ daytime): **WWV 15 MHz located 88 km** from Fort Collins (5 receivers, all 10 pa
 10 MHz 174 km** (4 receivers, all west of the station). Earlier night-time 10 MHz recordings still fail:
 most receivers there hear only noise.
 
+Because each tick leaves the station exactly on the second, a receiver's tick arrival is also its
+**distance** to the station: path delay plus a fixed extra delay (KiwiSDR processing plus what the path
+model leaves out). Measured on the two live runs that extra delay is steady, 1.69 / 1.77 ms with the
+ground model and 1.18 / 1.23 ms with the sky model. The solver adds it as one more constraint (on by
+default with ticks, `--toa off` to disable). Cross-checked, each run calibrated from the *other* run:
+10 MHz improved **174 -> 107 km** (receivers all on one side, where the range helps most), 15 MHz
+unchanged at 88 km. Two runs only, so the extra-delay values will firm up with more.
+
 ## The web UI in detail
 
 **Listen.** Click a receiver, then **▶ Listen**. The radio panel under the map shows:

@@ -578,6 +578,23 @@ def tick_profile(e, grid, fs, tone_hz=1000.0, tick_ms=5.0, ngroups=5):
     return prof / np.maximum(cnt, 1)
 
 
+def tick_arrival(prof):
+    """Absolute arrival of the tick after the UTC second (s), and how far its peak stands out of the
+    rest of the second (peak / median of everything more than 20 ms away)."""
+    x = prof.sum(0)
+    k = int(np.argmax(x))
+    n = len(x)
+    y0, y1, y2 = x[(k - 1) % n], x[k], x[(k + 1) % n]
+    den = y0 - 2 * y1 + y2
+    off = 0.5 * (y0 - y2) / den if den else 0.0
+    t = ((k + off) / n) % 1.0
+    if t > 0.5:
+        t -= 1.0
+    idx = (np.arange(n) - k) % n
+    far = (idx > 0.02 * n) & (idx < n - 0.02 * n)
+    return t, float(y1 / max(np.median(x[far]), 1e-30))
+
+
 def tick_pair(pa, pb, maxlag_s):
     """Delay of a relative to b from two tick profiles (circular cross-correlation over one second)."""
     def xc(x, y):
@@ -700,13 +717,29 @@ def set_chunk_weights(pairs, floor_ms):
         p['w'] = v / mean
 
 
-def cost_map(pairs, rx_lat, rx_lon, lat, lon, sigma_s, model, height):
+# Time stations send each tick exactly on the UTC second, so a receiver's tick arrival is its absolute
+# path delay plus a fixed extra delay: the KiwiSDR's own processing plus what the path model leaves out.
+# Measured on live WWV runs (15 MHz and 10 MHz, 16 Dec 2026, receivers 1000-2550 km away), averaged over
+# the receivers: ground model 1.69 / 1.77 ms, sky model (300 km) 1.18 / 1.23 ms.
+TOA_EXTRA_MS = {'ground': 1.73, 'sky': 1.21, 'mixed': 1.21}
+
+
+def cost_map(pairs, rx_lat, rx_lon, lat, lon, sigma_s, model, height, toa=None):
     d = predicted_delays(rx_lat, rx_lon, lat, lon, model, height)
     cost = np.zeros(np.broadcast(lat, lon).shape)
     for p in pairs:
         cost += pair_weight(p) * ((tdoa_m(p, model) - (d[p['i']] - d[p['j']])) / sigma_s) ** 2
-    nrx = len({p['i'] for p in pairs} | {p['j'] for p in pairs})
-    return cost * (nrx - 1) / len(pairs)       # all-pairs are redundant; scale to N-1 dof
+    used = {p['i'] for p in pairs} | {p['j'] for p in pairs}
+    cost = cost * (len(used) - 1) / len(pairs)  # all-pairs are redundant; scale to N-1 dof
+    if toa:
+        # Pairs only fix delay differences. The absolute tick arrivals add the one thing they lack:
+        # how far the transmitter is overall. Their mean, less the known extra delay, must match the
+        # mean predicted path delay. The spread around that mean is already in the pairs.
+        ks = [k for k in toa['t'] if k in used]
+        if len(ks) >= 2:
+            resid = np.mean([toa['t'][k] - d[k] for k in ks], axis=0) - toa['extra'][model]
+            cost = cost + (resid / toa['sigma']) ** 2
+    return cost
 
 
 def solve(args):
@@ -833,6 +866,9 @@ def solve(args):
             r['tick'] = tick_profile(e, grid, fs, args.tick_hz)
             if r['tick'] is None:
                 r['dead'] = True
+            else:
+                r['tick_abs_s'], r['tick_q'] = tick_arrival(r['tick'])
+                print('  tick %-34s arrives %8.3f ms after the UTC second (peak %.0fx)' % (r['name'], 1e3 * r['tick_abs_s'], r['tick_q']))
         w = r['w']; w[~valid] = 0
         r['w'] = w / max(np.sqrt(np.mean(np.abs(w[valid]) ** 2)), 1e-12)
         if np.sqrt(np.mean(np.abs(z) ** 2)) < 1e-9 or not np.any(valid):
@@ -994,13 +1030,25 @@ def solve(args):
     lats = np.arange(-90, 90 + 1e-9, args.grid); lons = np.arange(-180, 180 + 1e-9, args.grid)
     LON, LAT = np.meshgrid(lons, lats)
 
+    toa = None
+    if args.ticks and args.toa != 'off':
+        extra = dict(TOA_EXTRA_MS)
+        if args.toa_extra_ms:
+            g, sk = [float(x) for x in args.toa_extra_ms.split(',')]
+            extra = {'ground': g, 'sky': sk, 'mixed': sk}
+        t = {k: r['tick_abs_s'] for k, r in enumerate(rx) if r.get('tick_abs_s') is not None and r.get('tick_q', 0) >= 20}
+        if len(t) >= 2:
+            toa = dict(t=t, extra={m: v / 1e3 for m, v in extra.items()}, sigma=args.toa_sigma_ms / 1e3)
+            print('absolute range: using the tick arrival times of %d receivers (extra delay %.2f ms ground, '
+                  '%.2f ms sky, +/- %.2f ms)' % (len(t), extra['ground'], extra['sky'], args.toa_sigma_ms))
+
     within = None
     if args.within:
         wl, wn, wr = [float(x) for x in args.within.split(',')]
         within = lambda la, lo: ground_km(wl, wn, la, lo) <= wr
 
     def locate(model):
-        cost = cost_map(pairs, rlat, rlon, LAT, LON, sigma, model, args.height)
+        cost = cost_map(pairs, rlat, rlon, LAT, LON, sigma, model, args.height, toa)
         if within:
             cost = np.where(within(LAT, LON), cost, 1e6)
         # local minima of the grid (lower than all 8 neighbours, longitude wraps), then refined
@@ -1014,7 +1062,7 @@ def solve(args):
         mins = np.flatnonzero(is_min)
         mins = mins[np.argsort(cost.flat[mins])][:10]
         def f(x):
-            c = float(cost_map(pairs, rlat, rlon, np.array(x[0]), np.array(x[1]), sigma, model, args.height))
+            c = float(cost_map(pairs, rlat, rlon, np.array(x[0]), np.array(x[1]), sigma, model, args.height, toa))
             return c if within is None or within(x[0], x[1]) else c + 1e6
         cands = []
         for k in mins:
@@ -1430,6 +1478,10 @@ def main():
     p.add_argument('--ticks', choices=['auto', 'on', 'off'], default='auto',
                    help='time each receiver on WWV-style second ticks (auto: on 2.5/5/10/15/20/25 MHz)')
     p.add_argument('--tick-hz', type=float, default=1000.0, help='tick tone: 1000 Hz WWV, 1200 Hz WWVH')
+    p.add_argument('--toa', choices=['on', 'off'], default='on',
+                   help='with --ticks: also use each tick\'s absolute arrival time (distance to the station)')
+    p.add_argument('--toa-extra-ms', help='ground,sky: fixed extra tick delay (default from live WWV runs)')
+    p.add_argument('--toa-sigma-ms', type=float, default=0.15, help='trust in that extra delay, ms')
     p.add_argument('--ref', help='recording of a known transmitter on the same receivers, for calibration')
     p.add_argument('--ref-site', help='lat,lon of the --ref transmitter')
     p.add_argument('--ref-max-rms', type=float, default=0.3,
