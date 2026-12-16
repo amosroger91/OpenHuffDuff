@@ -112,6 +112,13 @@ td.num{font-family:var(--mono);text-align:right}
 #vfo .d:hover{background:rgba(255,181,71,.14)}
 #vfo .d.lead{color:var(--lcd-dim);text-shadow:none}
 #vfo .sep{color:var(--lcd);opacity:.8;margin:0 -2px}
+#lcdText{flex:1;min-width:0;align-self:stretch;margin:0 14px;padding:2px 10px;border-left:1px solid rgba(255,170,50,.18);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font:13px/1.35 var(--mono);color:#ffcf8a;cursor:pointer}
+#lcdText .old{color:rgba(255,190,110,.45)}
+#lcdText .cur{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lcdText .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lcdText .st{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,170,50,.55)}
+#lcdText .call{color:#7fd1ff;text-decoration:underline dotted}
+#lcdText .tr{color:rgba(255,190,110,.5);font-size:11px}
 #vfoSide{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font:12px var(--mono);color:var(--lcd)}
 #vfoSide .unit{font-size:13px;opacity:.8}
 #modeLcd{font:700 14px var(--mono);letter-spacing:.1em}
@@ -323,10 +330,11 @@ details.manual[open] summary{margin-bottom:8px}
       </div>
       <div id="center">
         <div id="vfoBox" class="bezel">
-          <div style="min-width:0;flex:1">
+          <div style="min-width:0;flex:none">
             <div id="vfo" title="Scroll a digit to tune it · click to type a frequency"></div>
             <input id="vfoInput" placeholder="kHz, e.g. 9955 or 7.074 MHz">
           </div>
+          <div id="lcdText" title="What the decoder hears: speech to text in AM/SSB/FM, Morse in CW. Click for the full log."></div>
           <div id="vfoSide"><span id="modeLcd">AM</span><span class="unit">MHz</span><span id="stepLcd">step 5 kHz</span></div>
         </div>
         <div class="keys" id="modeKeys"></div>
@@ -1736,15 +1744,26 @@ async function loadRecordings() {
 loadRecordings();
 
 // ================================================================ decoded text and callsigns
-const dec = {seq: 0, calls: [], gen: 0};
+const dec = {seq: 0, calls: [], gen: 0, recent: []};
 const callsLayer = L.layerGroup().addTo(map);
 function hiCalls(text, calls) {
   let h = esc(text);
   for (const c of calls || []) h = h.replace(new RegExp(c.replace(/[/]/g, '\\/'), 'g'), `<span class="call" data-call="${esc(c)}">${esc(c)}</span>`);
   return h;
 }
+function renderLcdText(s) {
+  const el = $('#lcdText'); if (!el) return;
+  if (!audio.live) { el.innerHTML = '<div class="st">decoder idle · not listening</div>'; return; }
+  const cw = st.mode === 'cw';
+  let live = '';
+  if (cw) live = !s.locked ? 'settling…' : s.cw_tone ? `morse ${s.cw_tone} Hz${s.cw_wpm ? ' · ' + s.cw_wpm + ' wpm' : ''}` : 'morse · no keyed tone';
+  else live = !s.locked ? 'settling…' : 'speech · ' + (s.voice_status || 'listening');
+  const rows = dec.recent.slice(-2).map((l, i, a) => `<div class="ln${i < a.length - 1 ? ' old' : ''}">${hiCalls(l.text, l.calls)}${l.original ? ` <span class="tr">(${esc(l.lang_name)})</span>` : ''}</div>`).join('');
+  const partial = cw && s.cw_partial ? `<div class="cur">${esc(s.cw_partial.slice(-80))}▌</div>` : '';
+  el.innerHTML = `<div class="st">${esc(live)}</div>` + (rows || partial ? rows + partial : '<div class="ln old">…</div>');
+}
 async function pollMonitor() {
-  if (!st.rx) { $('#decChip').textContent = 'off'; return; }
+  if (!st.rx) { $('#decChip').textContent = 'off'; renderLcdText({}); return; }
   let r; try { r = await fetch(`/api/monitor?sid=${SID}&since=${dec.seq}`).then(x => x.json()); } catch (e) { return; }
   if (r.seq < dec.seq) { dec.seq = 0; $('#decLines').innerHTML = ''; return; }        // server restarted
   const box = $('#decLines'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
@@ -1765,6 +1784,9 @@ async function pollMonitor() {
   if (st.mode === 'cw') stt = !s.locked ? 'Morse: waiting for the dial to settle…' : s.cw_tone ? `Morse: tone ${s.cw_tone} Hz${s.cw_wpm ? ', ~' + s.cw_wpm + ' WPM' : ''}${s.cw_partial ? ' · <span class="cw">' + esc(s.cw_partial.slice(-60)) + '</span>' : ''}` : 'Morse: no keyed tone found in the passband';
   else stt = !s.locked ? 'Speech: waiting for the dial to settle…' : 'Speech: ' + esc(s.voice_status || 'listening') + (s.engine ? ` <span class="hint">(Whisper ${s.engine}, ${s.device})</span>` : '');
   $('#decState').innerHTML = stt;
+  for (const l of r.lines) if (l.kind !== 'tune') { dec.recent.push(l); if (dec.recent.length > 3) dec.recent.shift(); }
+    else dec.recent = [];
+  renderLcdText(s);
   $('#decChip').textContent = st.mode === 'cw' ? 'Morse' : 'speech';
   recOn = !!r.recording; recUi(r.recording);
   if (JSON.stringify(r.calls.map(c => [c.call, c.count, !!c.loc])) !== JSON.stringify(dec.calls.map(c => [c.call, c.count, !!c.loc]))) { dec.calls = r.calls; renderCalls(); }
@@ -1795,6 +1817,7 @@ document.addEventListener('click', e => {
   const x = dec.calls.find(k => k.call === c.dataset.call);
   if (x && x.loc && x.loc.lat != null) map.flyTo([x.loc.lat, x.loc.lon], Math.max(map.getZoom(), 5));
 });
+$('#lcdText').onclick = () => { if ($('#sideOpen')) $('#sideOpen').click(); setTimeout(() => $('#decSec') && $('#decSec').scrollIntoView({behavior: 'smooth'}), 250); };
 const monCfg = body => fetch('/api/monitor/config?sid=' + SID, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 $('#decVoice').onchange = e => monCfg({voice: e.target.checked});
 $('#decCw').onchange = e => monCfg({cw: e.target.checked});

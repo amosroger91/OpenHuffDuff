@@ -239,6 +239,10 @@ also loads the area you're looking at, and the tiles around it, in the backgroun
 are on, so ticking a layer is usually instant (a cached area loads in about 0.1 s). A brand-new area can
 still take a minute or two when OpenStreetMap's public servers are busy; the page retries on its own.
 
+**Live decoder readout.** The frequency display shows what the decoder hears as it hears it: speech
+written out (and translated to English) in AM, SSB and FM, decoded Morse with a live cursor in CW, the last
+two lines with callsigns highlighted. It runs the whole time you're listening; click it for the full log.
+
 **Streams never give up.** A dropped or stalled stream reconnects to the same receiver, frequency, mode
 and waterfall view. After 3 failed tries it moves to the nearest other receiver that covers the frequency
 (the failing one is skipped for 10 minutes). If the local server itself is down, for example while it
