@@ -400,7 +400,13 @@ few for a good fix), but calibration helped both ways:
 | WWCR, Nashville | 411 km | **141 km** |
 | WRMI, Okeechobee | 12,349 km (mirror solution) | **532 km** |
 
-Promising, not proven: it needs repeating with 5-6 working receivers.
+Second test, 5 working receivers: WRMI located to **44 km** without calibration, but the WWCR recording
+was bad (one receiver ~500 km from Nashville heard it poorly, and the fix landed on the far side of the
+globe). Used as a reference it fit its own known site to only 1.8 ms and pushed WRMI to 793 km. So a
+reference is now refused when it fits its own site worse than `--ref-max-rms` (0.3 ms by default).
+
+So far: calibration helped both times its reference was clean, and the guard stops a bad reference
+from doing harm. Still experimental and off by default until more runs back it up.
 Weighting pairs by the scatter of their per-window delays (`--weights chunk`) was tested and made
 results worse, so it stays off.
 

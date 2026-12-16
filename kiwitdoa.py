@@ -836,8 +836,13 @@ def solve(args):
         except SystemExit as e:
             print('! reference recording unusable: %s' % e)
             calib = {}
+        if calib and min(v[1] for v in calib.values()) * 1e3 > args.ref_max_rms:
+            print('! reference does not fit its own known site (%.2f ms rms > %.2f ms): its delays are unreliable '
+                  '(a receiver hearing another path or station), so it is not used' % (
+                      1e3 * min(v[1] for v in calib.values()), args.ref_max_rms))
+            calib = {}
         if not calib:
-            print('! reference: too few agreeing pairs to measure offsets; solving without calibration')
+            print('! reference: no usable offsets; solving without calibration')
         else:
             print('--- reference offsets per receiver (ms; + = signal arrives later than the model says)')
             names = sorted(next(iter(calib.values()))[0])
@@ -1281,6 +1286,8 @@ def main():
                         'fraction of windows, even with a weak peak')
     p.add_argument('--ref', help='recording of a known transmitter on the same receivers, for calibration')
     p.add_argument('--ref-site', help='lat,lon of the --ref transmitter')
+    p.add_argument('--ref-max-rms', type=float, default=0.3,
+                   help='skip calibration when the reference fits its own site worse than this, ms')
     p.add_argument('--weights', choices=['psr', 'chunk'], default='psr',
                    help='pair weights: peak sharpness (psr) or spread of per-window delays (chunk)')
     p.add_argument('--floor-ms', type=float, default=0.1,
