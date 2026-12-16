@@ -542,6 +542,79 @@ def correlate_pair(a, b, fs, maxlag_s, seg_s=2.0, fmax=1.0, fstep=0.05):
                 sigma_ms=1e3 * sigma if sigma is not None else None)
 
 
+TIME_STATIONS_KHZ = (2500, 5000, 10000, 15000, 20000, 25000)     # WWV / WWVH (and BPM, others)
+TICK_NB = 24000                                                  # profile bins per second (~42 us)
+
+
+def tick_profile(e, grid, fs, tone_hz=1000.0, tick_ms=5.0, ngroups=5):
+    """Second-tick timing for WWV-style time stations.
+
+    A bare carrier has no timing in it, but WWV marks every second with a 5 ms burst of 1000 Hz (WWVH:
+    1200 Hz) that starts exactly on the UTC second. Matched-filter the demodulated audio for that burst,
+    then fold the output over one second on the GPS time grid: the ~30 ticks of a recording pile up into
+    one sharp peak whose position is the tick's arrival time (mod 1 s). Seconds 0 (minute tone), 29 and
+    59 (no tick) are left out. Returns (ngroups, TICK_NB) profiles, one per group of seconds, so the pair
+    code can check the groups agree."""
+    n = len(e)
+    E = np.fft.fft(e)
+    f = np.fft.fftfreq(n, 1 / fs)
+    E[(f < tone_hz * 0.88) | (f > tone_hz * 1.12)] = 0          # analytic, band around the tick tone
+    L = int(round(tick_ms * 1e-3 * fs))
+    tpl = np.zeros(n, complex)
+    tpl[:L] = np.exp(2j * np.pi * tone_hz * np.arange(L) / fs)
+    m = np.abs(np.fft.ifft(E * np.conj(np.fft.fft(tpl)))) ** 2   # peaks where a tick starts
+    utc = grid - 18.0                                            # GPS -> UTC seconds
+    sec = np.floor(utc).astype(np.int64)
+    keep = ~np.isin(sec % 60, (0, 29, 59)) & (np.abs(e) > 0)
+    secs = np.unique(sec[keep])
+    if len(secs) < 5:
+        return None
+    grp = np.searchsorted(secs, sec) * ngroups // len(secs)
+    b = np.clip(((utc - sec) * TICK_NB).astype(np.int64), 0, TICK_NB - 1)
+    prof = np.zeros((ngroups, TICK_NB))
+    cnt = np.zeros((ngroups, TICK_NB))
+    np.add.at(prof, (grp[keep].clip(0, ngroups - 1), b[keep]), m[keep])
+    np.add.at(cnt, (grp[keep].clip(0, ngroups - 1), b[keep]), 1)
+    return prof / np.maximum(cnt, 1)
+
+
+def tick_pair(pa, pb, maxlag_s):
+    """Delay of a relative to b from two tick profiles (circular cross-correlation over one second)."""
+    def xc(x, y):
+        x = x - x.mean(); y = y - y.mean()
+        c = np.real(np.fft.ifft(np.fft.fft(x) * np.conj(np.fft.fft(y))))
+        return c / max(np.linalg.norm(x) * np.linalg.norm(y), 1e-30)
+    ml = int(math.ceil(maxlag_s * TICK_NB)) + 2
+    c = xc(pa.sum(0), pb.sum(0))
+    sel = np.r_[c[-ml:], c[:ml + 1]]
+    k = int(np.argmax(sel))
+    off = 0.0
+    if 0 < k < len(sel) - 1:
+        y0, y1, y2 = sel[k - 1], sel[k], sel[k + 1]
+        den = y0 - 2 * y1 + y2
+        off = 0.5 * (y0 - y2) / den if den else 0.0
+    lag = k - ml + off
+    # A tick is 5 ms long, so the peak is a few ms wide; sharpness compares it with the rest of the
+    # second (lags more than 20 ms away), where a real tick leaves nothing.
+    lag_all = np.arange(TICK_NB); lag_all = np.where(lag_all > TICK_NB // 2, lag_all - TICK_NB, lag_all)
+    far = np.abs(lag_all - (k - ml)) > 0.02 * TICK_NB
+    psr = float(sel[k] / max(np.abs(c[far]).max(), 1e-9))
+    hw = 1
+    while k - hw > 0 and k + hw < len(sel) - 1 and max(sel[k - hw], sel[k + hw]) > 0.5 * sel[k]:
+        hw += 1
+    lags = []
+    for g in range(pa.shape[0]):                                # each group of seconds on its own
+        cg = xc(pa[g], pb[g]); sg = np.r_[cg[-ml:], cg[:ml + 1]]
+        lags.append(int(np.argmax(sg)) - ml)
+    lags = np.array(lags)
+    agree = np.abs(lags - lag) <= 0.25e-3 * TICK_NB
+    spread = float(np.std(lags[agree]) / TICK_NB * 1e3) if agree.sum() > 1 else None
+    return dict(tdoa_s=lag / TICK_NB, rho=float(sel[k]), psr=psr, df_hz=0.0,
+                halfwidth_ms=0.0, tick_width_ms=1e3 * hw / TICK_NB, at_edge=k in (0, len(sel) - 1),
+                agree=float(agree.mean()), nwin=int(len(lags)), spread_ms=spread,
+                sigma_ms=(spread / math.sqrt(agree.sum())) if spread else None)
+
+
 # ----------------------------------------------------------------------------- solver
 
 def predicted_delays(rx_lat, rx_lon, lat, lon, model, height):
@@ -678,12 +751,20 @@ def solve(args):
         sys.exit('need at least 3 usable receivers (have %d)' % len(rx))
 
     args.bw_used = 4800.0
+    freq_khz = None
     rj = os.path.join(args.dir, 'run.json')
     if os.path.exists(rj):
         try:
-            args.bw_used = max(500.0, json.load(open(rj)).get('bw_hz', 10000) / 2 - 200)
+            meta = json.load(open(rj))
+            args.bw_used = max(500.0, meta.get('bw_hz', 10000) / 2 - 200)
+            freq_khz = meta.get('freq_khz')
         except Exception:
             pass
+    if not isinstance(args.ticks, bool):
+        args.ticks = args.ticks == 'on' or (args.ticks == 'auto' and freq_khz is not None
+                                            and any(abs(float(freq_khz) - f) < 1.0 for f in TIME_STATIONS_KHZ))
+    if args.ticks:
+        print('time station frequency: timing each receiver on the %.0f Hz second ticks' % args.tick_hz)
     # A receiver that dropped out early would shrink the common window for everyone: leave it out
     # when it covers less than 60 % of what the others share.
     while len(rx) > 3:
@@ -748,6 +829,10 @@ def solve(args):
         if os.environ.get('KTDOA_DUMP'):
             np.savez(os.path.join(os.environ['KTDOA_DUMP'], r['name'] + '.npz'), y=y, e=e, fs=fs)
         r['e'] = e.astype(complex)
+        if args.ticks:
+            r['tick'] = tick_profile(e, grid, fs, args.tick_hz)
+            if r['tick'] is None:
+                r['dead'] = True
         w = r['w']; w[~valid] = 0
         r['w'] = w / max(np.sqrt(np.mean(np.abs(w[valid]) ** 2)), 1e-12)
         if np.sqrt(np.mean(np.abs(z) ** 2)) < 1e-9 or not np.any(valid):
@@ -775,7 +860,16 @@ def solve(args):
             tries = []
             order = {'auto': ['env', 'iq', 'wht'], 'iqfirst': ['iq', 'env', 'wht'],
                      'iq': ['iq'], 'env': ['env'], 'wht': ['wht']}[args.corr]
+            if args.ticks:
+                order = ['tick']
             for m in order:
+                if m == 'tick':
+                    if rx[i].get('tick') is None or rx[j].get('tick') is None:
+                        tries.append((m, dict(tdoa_s=0.0, rho=0.0, psr=1.0, df_hz=0.0, halfwidth_ms=99, at_edge=True,
+                                              agree=0.0, nwin=0, spread_ms=None, sigma_ms=None)))
+                    else:
+                        tries.append((m, tick_pair(rx[i]['tick'], rx[j]['tick'], maxlag)))
+                    continue
                 sig, fm = {'iq': ('y', args.fmax), 'env': ('e', 0), 'wht': ('w', args.fmax)}[m]
                 tries.append((m, correlate_pair(rx[i][sig], rx[j][sig], fs, maxlag, args.seg, fm)))
                 if good(tries[-1][1]) and tries[-1][1]['psr'] >= 2 * args.min_psr:
@@ -1333,6 +1427,9 @@ def main():
     p.add_argument('--min-agree', type=float, default=0.5,
                    help='accept a pair whose per-window delays agree (within 0.25 ms) in at least this '
                         'fraction of windows, even with a weak peak')
+    p.add_argument('--ticks', choices=['auto', 'on', 'off'], default='auto',
+                   help='time each receiver on WWV-style second ticks (auto: on 2.5/5/10/15/20/25 MHz)')
+    p.add_argument('--tick-hz', type=float, default=1000.0, help='tick tone: 1000 Hz WWV, 1200 Hz WWVH')
     p.add_argument('--ref', help='recording of a known transmitter on the same receivers, for calibration')
     p.add_argument('--ref-site', help='lat,lon of the --ref transmitter')
     p.add_argument('--ref-max-rms', type=float, default=0.3,

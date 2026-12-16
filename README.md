@@ -134,8 +134,16 @@ on the globe. With four to six receivers around it, the curves cross in one plac
    warned if it's far from all of them.
 
 It takes about 2½ minutes. On real broadcasters with known sites it has come within **30–40 km**
-(details below). It needs a signal with plenty of modulation: speech, music or data. A bare carrier
-like WWV's has no timing information to correlate.
+(details below). It needs a signal with plenty of modulation: speech, music or data.
+
+**Time stations (WWV and WWVH on 2.5, 5, 10, 15, 20, 25 MHz)** are mostly a bare carrier, which carries
+no timing. On those frequencies Locate times each receiver on the station's **second ticks** instead: a
+5 ms burst of 1000 Hz (WWVH: 1200 Hz, `--tick-hz 1200`) that starts exactly on each UTC second. The
+demodulated audio is matched-filtered for the tick and folded over one second on the GPS time grid, so
+the ~30 ticks in a recording pile up into one sharp arrival time per receiver. Live tests (16 Dec 2026,
+daytime): **WWV 15 MHz located 88 km** from Fort Collins (5 receivers, all 10 pairs agreeing), **WWV
+10 MHz 174 km** (4 receivers, all west of the station). Earlier night-time 10 MHz recordings still fail:
+most receivers there hear only noise.
 
 ## The web UI in detail
 
