@@ -1,0 +1,405 @@
+"""Live decoding of what a receiver hears: speech-to-text for voice, a Morse decoder for CW, and
+callsign spotting on both.
+
+The web server feeds each listener's audio (16-bit mono PCM, as it streams to the browser) into a
+Monitor. Decoding starts once the frequency has been left alone for SETTLE seconds ("locked on"), and
+restarts on every retune.
+
+Voice: an energy detector cuts the audio into speech segments (noise floor tracked continuously, so
+SSB hiss doesn't count), which are transcribed by OpenAI Whisper running locally (GPU if available).
+Nothing is sent online. Whisper invents text on pure noise, so low-confidence segments are dropped.
+
+CW: the strongest tone in the CW passband is followed with a narrow detector; key-down/key-up times
+are classed against an adaptive dot length (so the speed is learnt, 5-50 WPM), and turned into text.
+"""
+import collections
+import re
+import threading
+import time
+import queue
+
+import numpy as np
+from scipy.signal import butter, sosfilt, sosfilt_zi, resample_poly
+
+import callsigns
+
+SETTLE = 2.0
+VOICE_MODES = ('am', 'amn', 'usb', 'lsb', 'nbfm')
+
+MORSE = {'.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E', '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I',
+         '.---': 'J', '-.-': 'K', '.-..': 'L', '--': 'M', '-.': 'N', '---': 'O', '.--.': 'P', '--.-': 'Q', '.-.': 'R',
+         '...': 'S', '-': 'T', '..-': 'U', '...-': 'V', '.--': 'W', '-..-': 'X', '-.--': 'Y', '--..': 'Z',
+         '-----': '0', '.----': '1', '..---': '2', '...--': '3', '....-': '4', '.....': '5', '-....': '6',
+         '--...': '7', '---..': '8', '----.': '9', '.-.-.-': '.', '--..--': ',', '..--..': '?', '-..-.': '/',
+         '-...-': '=', '.-.-.': '+', '-....-': '-', '.--.-.': '@', '...-.-': '<SK>', '-.--.': '<KN>',
+         '.-...': '<AS>', '...-.': '<SN>', '........': '<HH>'}
+
+try:
+    from whisper.tokenizer import LANGUAGES as _L
+    LANGS = {k: v.title() for k, v in _L.items()}
+except Exception:
+    LANGS = {}
+
+# Whisper hallucinates these on noise/music
+JUNK = re.compile(r"^(thank you\.?|thanks for watching!?|you|\.+|bye\.?|music|\[.*\]|\(.*\))$", re.I)
+PROMPT = ('Amateur radio contact. Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike '
+          'November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu. '
+          'CQ CQ, this is Kilo Nine Romeo Alpha, K9RA. Roger, QSL, 73, over.')
+
+
+# ----------------------------------------------------------------------------- Whisper (shared)
+class _Whisper:
+    def __init__(self):
+        self.q, self.model, self.err, self.device = queue.Queue(maxsize=4), None, None, None
+        self.busy = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def submit(self, mon, gen, audio16k, t0):
+        try:
+            self.q.put_nowait((mon, gen, audio16k, t0))
+            return True
+        except queue.Full:
+            return False                       # falling behind: drop rather than lag further
+
+    def _load(self):
+        import whisper
+        import torch
+        self.device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        name = 'small' if self.device == 'cuda' else 'base'
+        self.model = whisper.load_model(name, device=self.device)
+        self.name = name
+
+    def _run(self):
+        while True:
+            mon, gen, a, t0 = self.q.get()
+            if gen != mon.gen:
+                continue                       # retuned since: stale audio
+            try:
+                if self.model is None:
+                    mon.state['voice_status'] = 'loading the speech model…'
+                    self._load()
+                self.busy = True
+                mon.state['voice_status'] = 'transcribing…'
+                import whisper
+                kw = dict(fp16=self.device == 'cuda', temperature=0.0, condition_on_previous_text=False,
+                          no_speech_threshold=0.6, logprob_threshold=-1.0, compression_ratio_threshold=2.4)
+                # detect the language first: the English ham prompt would otherwise pull everything to English
+                mel = whisper.log_mel_spectrogram(whisper.pad_or_trim(a), self.model.dims.n_mels).to(self.model.device)
+                _, probs = self.model.detect_language(mel)
+                lang = max(probs, key=probs.get)
+                def run(task):
+                    r = self.model.transcribe(a, language=lang, task=task,
+                                              initial_prompt=PROMPT if lang == 'en' else None, **kw)
+                    segs = [s for s in r.get('segments', []) if s.get('no_speech_prob', 0) < 0.6
+                            and s.get('avg_logprob', 0) > -1.1 and not JUNK.match(s['text'].strip())]
+                    return ' '.join(s['text'].strip() for s in segs).strip()
+                text = run('transcribe')
+                if text and gen == mon.gen:
+                    if lang != 'en':                 # not English: translate, keep the original too
+                        mon.state['voice_status'] = 'translating from %s…' % LANGS.get(lang, lang)
+                        en = run('translate')
+                        mon.add_line('voice', en or text, t0, lang=lang, lang_name=LANGS.get(lang, lang),
+                                     original=text)
+                    else:
+                        mon.add_line('voice', text, t0, lang=lang)
+                mon.state['voice_status'] = 'listening for speech'
+            except Exception as e:             # model missing, out of memory...
+                self.err = str(e)
+                mon.state['voice_status'] = 'speech recognition unavailable: %s' % e
+            finally:
+                self.busy = False
+
+
+_whisper = None
+_wlock = threading.Lock()
+
+
+def whisper_engine():
+    global _whisper
+    with _wlock:
+        if _whisper is None:
+            _whisper = _Whisper()
+        return _whisper
+
+
+# ----------------------------------------------------------------------------- voice activity
+class _Voice:
+    """Cuts speech segments out of the audio: 30 ms frames, energy in 300-3000 Hz against a tracked floor."""
+
+    def __init__(self, mon, fs):
+        self.mon, self.fs = mon, fs
+        self.sos = butter(4, [300, min(3000, fs / 2 - 100)], btype='band', fs=fs, output='sos')
+        self.zi = sosfilt_zi(self.sos) * 0
+        self.fl = int(fs * 0.03)
+        self.hist = collections.deque(maxlen=int(12 / 0.03))      # 12 s of frame energies
+        self.pre = collections.deque(maxlen=int(0.4 / 0.03))      # pre-roll
+        self.seg, self.quiet, self.loud, self.pend = [], 0, 0, np.zeros(0, np.float32)
+
+    def feed(self, x):
+        y, self.zi = sosfilt(self.sos, x, zi=self.zi)
+        self.pend = np.concatenate([self.pend, y.astype(np.float32)])
+        raw_off = 0
+        while len(self.pend) >= self.fl:
+            f, self.pend = self.pend[:self.fl], self.pend[self.fl:]
+            e = float(np.mean(f * f)) + 1e-12
+            self.hist.append(e)
+            floor = np.percentile(self.hist, 15) if len(self.hist) > 30 else e
+            speech = e > floor * 3.5
+            raw = x[raw_off:raw_off + self.fl] if raw_off + self.fl <= len(x) else f
+            raw_off += self.fl
+            if self.seg:
+                self.seg.append(f)
+                self.quiet = 0 if speech else self.quiet + 1
+                long = len(self.seg) * 0.03
+                if self.quiet * 0.03 > 0.9 or long > 20:
+                    self._emit()
+            else:
+                self.pre.append(f)
+                self.loud = self.loud + 1 if speech else 0
+                if self.loud >= 4:                                   # 120 ms of speech starts a segment
+                    self.seg, self.quiet, self.t0 = list(self.pre), 0, time.time() - len(self.pre) * 0.03
+                    self.pre.clear()
+
+    def _emit(self):
+        seg, self.seg, self.loud = self.seg, [], 0
+        dur = len(seg) * 0.03 - self.quiet * 0.03
+        if dur < 0.7:
+            return
+        a = np.concatenate(seg)
+        a = a / (np.max(np.abs(a)) + 1e-9) * 0.7
+        a16 = resample_poly(a, 16000, int(self.fs)).astype(np.float32) if int(self.fs) != 16000 else a
+        if not whisper_engine().submit(self.mon, self.mon.gen, a16, self.t0):
+            self.mon.state['voice_status'] = 'busy: skipped a stretch of audio'
+
+
+# ----------------------------------------------------------------------------- Morse
+class _Morse:
+    BLK = 0.005                                      # 5 ms detector blocks
+
+    def __init__(self, mon, fs):
+        self.mon, self.fs = mon, fs
+        self.n = max(8, int(fs * self.BLK))
+        self.buf = np.zeros(0, np.float32)
+        self.spec = collections.deque(maxlen=int(2.0 * fs / self.n))   # last 2 s of blocks for tone finding
+        self.f0, self.phase = None, 0.0
+        self.env = collections.deque(maxlen=int(4 / self.BLK))
+        self.key, self.run = False, 0
+        self.dit = 0.06                              # 20 WPM to start
+        self.sym, self.text, self.idle = '', '', 0.0
+        self.since_tone = 0
+        self.cs = collections.deque(maxlen=8)
+        self.cand, self.cand_n = False, 0
+
+    def feed(self, x):
+        self.buf = np.concatenate([self.buf, x.astype(np.float32)])
+        while len(self.buf) >= self.n:
+            b, self.buf = self.buf[:self.n], self.buf[self.n:]
+            self.spec.append(b)
+            self.since_tone += 1
+            if self.since_tone * self.BLK > (0.25 if self.f0 is None else 1.0):
+                self._find_tone()
+            if self.f0 is None:
+                self.key = False
+                self._gap_tick(force=True)           # signal gone: finish the letter / word / line
+                continue
+            t = (np.arange(self.n) / self.fs)
+            lo = np.exp(-2j * np.pi * self.f0 * t) * np.exp(-1j * self.phase)
+            self.phase = (self.phase + 2 * np.pi * self.f0 * self.n / self.fs) % (2 * np.pi)
+            self.cs.append(np.dot(b, lo))
+            k = int(min(8, max(2, round(0.5 * self.dit / self.BLK))))   # ~half a dot: narrower when slow
+            self._step(abs(sum(list(self.cs)[-k:])) / (k * self.n))
+
+    def _find_tone(self):
+        self.since_tone = 0
+        if len(self.spec) < self.spec.maxlen // 2:
+            return
+        a = np.concatenate(self.spec)
+        S = np.abs(np.fft.rfft(a * np.hanning(len(a))))
+        f = np.fft.rfftfreq(len(a), 1 / self.fs)
+        band = (f > 250) & (f < 900)
+        if not band.any():
+            return
+        i = np.argmax(S * band)
+        if S[i] > 8 * np.median(S[band]):
+            if self.f0 is None or abs(f[i] - self.f0) > 25:
+                self.f0, self.phase = float(f[i]), 0.0
+            self.mon.state['cw_tone'] = round(self.f0)
+        elif self.f0 is not None and S[np.argmin(abs(f - self.f0))] < 3 * np.median(S[band]):
+            self.f0 = None                           # tone gone
+            self.mon.state['cw_tone'] = None
+
+    def _step(self, v):
+        self.env.append(v)
+        if len(self.env) < 100:
+            return
+        e = np.asarray(self.env)
+        hi, lo = np.percentile(e, 92), np.percentile(e, 25)
+        if hi < 3 * lo:                              # no keying contrast: noise or a steady carrier
+            self._gap_tick(force=True)
+            return
+        on_t, off_t = lo + 0.5 * (hi - lo), lo + 0.35 * (hi - lo)
+        raw = v > on_t if not self.key else v > off_t
+        # debounce: a change must last ~a quarter of a dot before it counts
+        if raw != self.key:
+            self.cand_n = self.cand_n + 1 if raw == self.cand else 1
+            self.cand = raw
+            need = max(2, int(0.25 * self.dit / self.BLK))
+            key = raw if self.cand_n >= need else self.key
+            if key != self.key:
+                self.run += 0                        # the debounce blocks belong to the new state
+        else:
+            self.cand_n, key = 0, self.key
+        if key == self.key:
+            self.run += 1
+            if not key:
+                self._gap_tick()
+            return
+        need = max(2, int(0.25 * self.dit / self.BLK))
+        dur = (self.run - need + 1) * self.BLK
+        self.run, prev, self.key = need, self.key, key
+        if prev:                                     # end of a mark
+            if dur < 0.25 * self.dit:
+                return                               # glitch
+            if dur < 2 * self.dit:
+                self.sym += '.'
+                self.dit = 0.85 * self.dit + 0.15 * dur
+            else:
+                self.sym += '-'
+                self.dit = 0.85 * self.dit + 0.15 * dur / 3
+            self.dit = min(0.24, max(0.024, self.dit))         # 5-50 WPM
+            self.mon.state['cw_wpm'] = round(1.2 / self.dit)
+        self.idle = 0.0
+
+    def _gap_tick(self, force=False):
+        gap = (self.run * self.BLK) if not self.key else 0
+        if force:
+            gap = max(gap, self.idle + self.BLK)
+            self.idle = gap
+        if self.sym and gap > 2.2 * self.dit:
+            self.text += MORSE.get(self.sym, '*')
+            self.sym = ''
+            self.mon.cw_partial(self.text)
+        if self.text and not self.text.endswith(' ') and gap > 5 * self.dit:
+            self.text += ' '
+            self.mon.cw_partial(self.text)
+        if self.text.strip() and gap > 4.0:          # a pause: the line is finished
+            self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit))
+            self.text = ''
+            self.mon.cw_partial('')
+
+
+# ----------------------------------------------------------------------------- per-listener monitor
+class Monitor:
+    def __init__(self, sid):
+        self.sid, self.gen, self.lock = sid, 0, threading.RLock()
+        self.fs, self.freq, self.mode, self.tuned_at = None, None, None, time.time()
+        self.voice_on, self.cw_on = True, True
+        self.lines, self.seq, self.calls = [], 0, {}
+        self.state = dict(voice_status='', cw_tone=None, cw_wpm=None, cw_partial='', locked=False)
+        self._voice = self._cw = None
+        self._left = b''
+        self.rx = None                               # (lat, lon) of the receiver, for distances
+
+    def config(self, voice=None, cw=None):
+        if voice is not None:
+            self.voice_on = bool(voice)
+        if cw is not None:
+            self.cw_on = bool(cw)
+
+    def retune(self, freq, mode, fs=None, rx=None):
+        """Dial frequency (kHz) and mode; restarts decoding after SETTLE s."""
+        with self.lock:
+            changed = freq != self.freq or mode != self.mode or (fs and fs != self.fs)
+            self.freq, self.mode = freq, mode
+            if fs:
+                self.fs = fs
+            if rx:
+                self.rx = rx
+            if changed:
+                self.gen += 1
+                self.tuned_at = time.time()
+                self._voice = self._cw = None
+                self.state.update(locked=False, cw_tone=None, cw_wpm=None, cw_partial='')
+                self.add_line('tune', '%.2f kHz %s' % (freq, mode.upper()), time.time())
+
+    def feed(self, b):
+        b = self._left + b
+        n = len(b) // 2 * 2
+        self._left = b[n:]
+        if not n or not self.fs:
+            return
+        if time.time() - self.tuned_at < SETTLE:
+            return
+        x = np.frombuffer(b[:n], '<i2').astype(np.float32) / 32768
+        if not self.state['locked']:
+            self.state['locked'] = True
+        if self.mode == 'cw':
+            if self.cw_on:
+                if self._cw is None:
+                    self._cw = _Morse(self, self.fs)
+                self._cw.feed(x)
+        elif self.mode in VOICE_MODES and self.voice_on:
+            if self._voice is None:
+                self._voice = _Voice(self, self.fs)
+                self.state['voice_status'] = 'listening for speech'
+            self._voice.feed(x)
+
+    def cw_partial(self, text):
+        self.state['cw_partial'] = text[-120:]
+
+    def add_line(self, kind, text, t0, **kw):
+        calls = []
+        if kind == 'cw':
+            calls = callsigns.from_morse(text)
+        elif kind == 'voice':
+            calls = callsigns.from_speech(text)
+            for c in callsigns.from_speech(kw.get('original') or ''):
+                if c not in calls:
+                    calls.append(c)
+        with self.lock:
+            self.seq += 1
+            self.lines.append(dict(seq=self.seq, kind=kind, text=text, t=t0, freq=self.freq, mode=self.mode,
+                                   calls=calls, **kw))
+            del self.lines[:-300]
+        for c in calls:
+            self._spot(c, kind)
+
+    def _spot(self, call, kind):
+        now = time.time()
+        with self.lock:
+            e = self.calls.get(call)
+            if e:
+                e.update(last=now, count=e['count'] + 1, freq=self.freq)
+                return
+            e = self.calls[call] = dict(call=call, first=now, last=now, count=1, kind=kind, freq=self.freq,
+                                        mode=self.mode, loc=None)
+
+        def look():
+            try:
+                e['loc'] = callsigns.locate(call)
+            except Exception as ex:
+                e['loc'] = dict(error=str(ex))
+        threading.Thread(target=look, daemon=True).start()
+
+    def snapshot(self, since=0):
+        with self.lock:
+            return dict(lines=[l for l in self.lines if l['seq'] > since], seq=self.seq,
+                        calls=sorted(self.calls.values(), key=lambda c: -c['last']),
+                        state=dict(self.state, mode=self.mode, freq=self.freq, voice_on=self.voice_on, cw_on=self.cw_on,
+                                   engine=getattr(_whisper, 'name', None) if _whisper else None,
+                                   device=getattr(_whisper, 'device', None) if _whisper else None))
+
+    def clear(self):
+        with self.lock:
+            self.lines, self.calls = [], {}
+
+
+_mons, _mlock = {}, threading.Lock()
+
+
+def get(sid, create=True):
+    with _mlock:
+        m = _mons.get(sid)
+        if not m and create:
+            m = _mons[sid] = Monitor(sid)
+        return m

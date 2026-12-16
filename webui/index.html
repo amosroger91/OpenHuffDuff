@@ -1,0 +1,1893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KiwiTDoA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --bg:#0d1114; --panel:#151b20; --panel2:#1b232a; --line:#28323b; --text:#dfe7ee; --muted:#8696a3;
+  --accent:#4cc38a; --accent2:#3b9eff; --warn:#f0a43a; --bad:#e5484d;
+  --lcd:#ffb547; --lcd-dim:#4a3412; --lcd-bg:#120d05;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:330px 1fr;height:100%;transition:grid-template-columns .25s}
+#app.noside{grid-template-columns:0 1fr}
+#app.noside aside{visibility:hidden}
+#sideOpen{position:absolute;left:10px;top:84px;z-index:1000;display:none;padding:6px 10px;background:#151c22e6;border:1px solid #33404b;border-radius:7px;color:#c9d3db;font-size:12px}
+#app.noside #sideOpen{display:block}
+#sideClose{position:absolute;right:8px;top:8px;padding:2px 8px;background:none;border:1px solid #33404b;border-radius:6px;color:#9aa7b2}
+aside header{position:relative}
+/* loading screen */
+#boot{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;background:#0c0f12;color:#d3d9de;transition:opacity .5s}
+#boot.gone{opacity:0;pointer-events:none}
+#boot .inner{width:min(460px,86vw);display:flex;flex-direction:column;gap:28px}
+#boot img{width:72px;height:72px;filter:invert(1) grayscale(1);mix-blend-mode:lighten;opacity:.85}
+#boot blockquote{margin:0;font:400 21px/1.5 Georgia,'Times New Roman',serif;color:#d3d9de;text-wrap:pretty}
+#boot cite{display:block;margin-top:12px;font:400 12px system-ui;color:#6c7781;font-style:normal}
+#boot .status{display:flex;flex-direction:column;gap:8px}
+#boot .track{height:1px;background:#222a31;overflow:hidden;position:relative}
+#boot .track i{position:absolute;top:0;left:0;height:1px;width:28%;background:#8a96a0;animation:slide 1.6s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(360%)}}
+#boot .msg{font:11px/1.4 ui-monospace,Consolas,monospace;color:#6c7781;min-height:16px}
+
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
+main{display:flex;flex-direction:column;min-width:0;height:100%;position:relative}
+#map{flex:1;min-height:120px;background:#0b0f12}
+header{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0;letter-spacing:.02em}
+header h1 span{color:var(--accent)}
+header p{margin:2px 0 0;color:var(--muted);font-size:12px}
+section{padding:12px 16px;border-bottom:1px solid var(--line)}
+section h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.row > *{min-width:0}
+label.small{color:var(--muted);font-size:11px}
+input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input:focus,select:focus{outline:1px solid var(--accent2);border-color:var(--accent2)}
+button{cursor:pointer;white-space:nowrap}
+button:hover{border-color:#44525e}
+button.primary{background:var(--accent);border-color:var(--accent);color:#06140d;font-weight:600}
+button.primary:disabled{opacity:.5;cursor:default}
+button.ghost{background:transparent}
+.chip{display:inline-block;padding:1px 6px;border-radius:9px;font-size:11px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.hint{color:var(--muted);font-size:12px}
+ul#sel{list-style:none;margin:0 0 8px;padding:0;max-height:180px;overflow-y:auto}
+ul#sel li{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:var(--panel2);margin-bottom:3px;font-size:12px}
+ul#sel li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul#sel li button{padding:0 6px;border:none;background:none;color:var(--muted)}
+pre#log{font-family:var(--mono);font-size:11px;background:#0b1014;border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-height:150px;overflow:auto;white-space:pre-wrap;margin:6px 0 0;color:#b5c3cf}
+#result .big{font-family:var(--mono);font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:11px;margin-top:6px}
+th,td{text-align:left;padding:3px 4px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500}
+td.num{font-family:var(--mono);text-align:right}
+.ok{color:var(--accent)} .no{color:var(--muted)}
+.legend{background:rgba(21,27,32,.92);color:var(--text);padding:8px 10px;border-radius:6px;border:1px solid var(--line);font-size:12px;line-height:1.7}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.leaflet-popup-content{margin:10px 12px;font-size:12px;min-width:230px}
+.leaflet-popup-content b{font-size:13px}
+.pop-actions{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+.pop-actions button,.pop-actions a{font-size:12px;padding:4px 8px}
+.pop-actions a{color:var(--accent2);text-decoration:none;align-self:center}
+.leaflet-container a.leaflet-popup-close-button{color:var(--muted)}
+.pulse{animation:pulse 1.4s ease-out infinite}
+@keyframes pulse{0%{stroke-opacity:1;stroke-width:3}100%{stroke-opacity:.2;stroke-width:12}}
+.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
+
+/* ------------------------------------------------------------ radio */
+#radio{flex:none;background:linear-gradient(#1a2127,#12171b);border-top:1px solid #2f3a44;box-shadow:0 -6px 18px rgba(0,0,0,.35);display:flex;flex-direction:column;user-select:none}
+#radio.collapsed #wfwrap{display:none}
+#wfwrap{position:relative;height:230px;background:#05070a;border-bottom:1px solid #2a343d;overflow:hidden;cursor:crosshair}
+#spectrum{display:block;width:100%;height:64px}
+#scale{display:block;width:100%;height:22px;background:#0c1116;border-top:1px solid #1f2830;border-bottom:1px solid #1f2830}
+#wf{display:block;width:100%;height:calc(100% - 86px);image-rendering:pixelated}
+#pb{position:absolute;top:0;height:86px;background:rgba(255,181,71,.13);border-left:1px solid rgba(255,181,71,.55);border-right:1px solid rgba(255,181,71,.55);pointer-events:none;display:none}
+#pbLine{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,181,71,.85);pointer-events:none;display:none;box-shadow:0 0 6px rgba(255,181,71,.6)}
+#hoverF{position:absolute;top:66px;padding:0 5px;font:11px var(--mono);background:#000a;color:#fff;border-radius:3px;pointer-events:none;display:none;transform:translateX(-50%)}
+#wfMsg{position:absolute;inset:86px 0 0 0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;pointer-events:none;text-align:center;padding:0 20px}
+.wfctl{position:absolute;top:6px;right:8px;display:flex;gap:4px;align-items:center;background:rgba(8,11,14,.75);border:1px solid #26313a;border-radius:7px;padding:3px 5px;font-size:11px;color:var(--muted)}
+.wfctl button{padding:1px 7px;font-size:12px;background:#151c22}
+.wfctl input[type=range]{width:70px;padding:0;height:14px}
+#zoomTxt{font-family:var(--mono);min-width:64px;text-align:center;color:#cfd8df}
+
+#panel{display:grid;grid-template-columns:250px 1fr 230px;gap:14px;padding:10px 14px 12px;align-items:stretch}
+.bezel{background:linear-gradient(#0e1215,#0a0d10);border:1px solid #2b353e;border-radius:10px;box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.04)}
+.lbl{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#7b8a96}
+/* meter */
+#meterBox{padding:6px 8px 6px;display:flex;flex-direction:column}
+#meter{width:100%;height:96px;display:block}
+#rxName{font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+#rxSub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* vfo */
+#center{display:flex;flex-direction:column;gap:8px;min-width:0}
+#vfoBox{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:var(--lcd-bg);border-color:#3a2a10;box-shadow:inset 0 0 22px rgba(255,160,40,.08),inset 0 2px 6px rgba(0,0,0,.7)}
+#vfo{font:600 40px/1 var(--mono);color:var(--lcd);text-shadow:0 0 10px rgba(255,170,50,.55);letter-spacing:.02em;white-space:nowrap;cursor:ns-resize}
+#vfo .d{display:inline-block;padding:0 1px;border-radius:3px;transition:background .1s}
+#vfo .d:hover{background:rgba(255,181,71,.14)}
+#vfo .d.lead{color:var(--lcd-dim);text-shadow:none}
+#vfo .sep{color:var(--lcd);opacity:.8;margin:0 -2px}
+#vfoSide{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font:12px var(--mono);color:var(--lcd)}
+#vfoSide .unit{font-size:13px;opacity:.8}
+#modeLcd{font:700 14px var(--mono);letter-spacing:.1em}
+#vfoInput{font:600 30px var(--mono);width:100%;background:transparent;border:none;color:var(--lcd);display:none;padding:0}
+#vfoInput:focus{outline:none}
+.keys{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.key{position:relative;padding:6px 12px 6px 20px;border-radius:7px;background:linear-gradient(#262f37,#1b2228);border:1px solid #33404b;box-shadow:0 2px 0 #0a0d10,inset 0 1px 0 rgba(255,255,255,.06);font-size:12px;font-weight:600;letter-spacing:.04em;color:#c9d3db}
+.key:active{transform:translateY(1px);box-shadow:0 1px 0 #0a0d10}
+.key::before{content:"";position:absolute;left:8px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:#3a4650}
+.key.on{color:#fff;border-color:#4d5c68}
+.key.on::before{background:#5dff9d;box-shadow:0 0 6px #5dff9d}
+.ctlrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctlrow select{padding:5px 6px;font-size:12px}
+/* right */
+#right{display:flex;flex-direction:column;gap:8px;min-width:0}
+#aspec{width:100%;height:58px;display:block;border-radius:6px}
+.knobrow{display:flex;align-items:center;gap:8px}
+.knobrow input[type=range]{flex:1;padding:0}
+#power{padding:6px 10px;font-weight:600}
+#power.on{background:#3a1416;border-color:#6b2a2e;color:#ff9a9d}
+#locate{padding:6px 10px;font-weight:600;background:#12301f;border-color:#2c6b47;color:#8ff0bd}
+#locate:hover{border-color:#4cc38a}
+#locate:disabled{opacity:.85;cursor:default}
+#locate.busy{background:linear-gradient(90deg,#1d4d33 var(--p,0%),#12301f var(--p,0%))}
+details.manual summary{cursor:pointer;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;list-style:none}
+details.manual summary::before{content:"▸ ";} details.manual[open] summary::before{content:"▾ ";}
+details.manual[open] summary{margin-bottom:8px}
+.tbtn{padding:4px 9px;font-size:12px;background:linear-gradient(#262f37,#1b2228);border:1px solid #33404b;border-radius:6px;color:#c9d3db}
+.tbtn.on{color:#5dff9d;border-color:#4d5c68}
+#scanBtn.on{color:#0b0f13;background:#ffd166;border-color:#ffd166}
+#recBtn.on{color:#fff;background:#c0392b;border-color:#e74c3c}
+#tsLive.on{color:#ff6b6b;border-color:#5a2a2e}
+.lcdsm{font:600 12px ui-monospace,Consolas,monospace;color:#ffb000;min-width:64px;text-align:center}
+#decLines{max-height:260px;overflow-y:auto;font-size:12px;line-height:1.45;background:#0b1014;border:1px solid #26313a;border-radius:6px;padding:6px 8px}
+#decLines .ln{margin:0 0 3px}#decLines .tm{color:#5f6d78;font-size:10px;margin-right:5px}
+#decLines .orig{color:#6f7d88;font-size:11px;font-style:italic;margin:1px 0 0 2px}
+#decLines .cw{font-family:ui-monospace,Consolas,monospace;color:#ffd166}
+#decLines .tune{color:#5f6d78;font-size:10px;text-align:center;border-top:1px dashed #26313a;margin:5px 0 3px;padding-top:2px}
+.call{color:#7fd1ff;font-weight:700;cursor:pointer}
+#decState{font-size:11px;color:var(--muted);margin:4px 0}
+#calls .c, #bmList .c, #recList .c{display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid #1f2830;font-size:12px}
+#bmList input{flex:1;min-width:0;padding:2px 5px;font-size:12px}
+#status{font-size:11px;color:var(--muted);min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status.err{color:#ff9a9d}
+#collapse{position:absolute;left:8px;top:6px;padding:1px 7px;font-size:11px;background:rgba(8,11,14,.75)}
+#wfwrap{height:clamp(150px,30vh,260px)}
+#vfo{font-size:clamp(26px,2.6vw,40px)}
+/* narrower windows: VFO across the top, meter and audio side by side below */
+@media (max-width:1250px){
+  #app{grid-template-columns:280px 1fr}
+  #panel{grid-template-columns:1fr 1fr;grid-template-areas:"c c" "m r";gap:10px;padding:8px 10px 10px}
+  #center{grid-area:c} #meterBox{grid-area:m} #right{grid-area:r}
+  #meter{height:78px}
+  #vfo{font-size:clamp(24px,4.2vw,40px)}
+}
+@media (max-height:700px){ #wfwrap{height:clamp(120px,26vh,200px)} #aspec{height:42px} }
+/* band strip on the waterfall */
+#bands{display:block;width:100%;height:30px;background:#090d11;border-bottom:1px solid #1f2830;cursor:pointer}
+#wf{height:calc(100% - 116px)}
+#wfMsg{inset:116px 0 0 0}
+/* on this frequency */
+.bandbox{border-left:4px solid var(--c,#9aa7b2);background:var(--panel2);border-radius:0 6px 6px 0;padding:6px 8px;margin-bottom:6px}
+.bandbox b{font-size:12.5px}
+.svc{display:inline-block;padding:0 6px;border-radius:8px;font-size:10.5px;font-weight:600;color:#081014;background:var(--c,#9aa7b2);vertical-align:1px;white-space:nowrap}
+.chan{font-size:12px;padding:5px 8px;margin-bottom:4px;border:1px dashed #3a4752;border-radius:6px}
+.stn{padding:6px 8px;border-radius:6px;background:var(--panel2);margin-bottom:4px;cursor:pointer;border:1px solid transparent}
+.stn:hover{border-color:#3c4954}
+.stn .nm{font-weight:600}
+.stn .sub{color:var(--muted);font-size:11.5px;line-height:1.35}
+.stn .gov{color:#ffd166;font-size:11px}
+.onair{display:inline-block;width:7px;height:7px;border-radius:50%;background:#5dff9d;box-shadow:0 0 5px #5dff9d;margin-right:5px;vertical-align:1px}
+.offair{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3a4650;margin-right:5px;vertical-align:1px}
+#fiSched table td,#fiSched table th{font-size:10.5px;padding:2px 3px}
+#fiSched tr.now td{color:#b9f5d0}
+.fbtn{font:11px var(--mono);padding:1px 6px;border-radius:5px;background:#101519;border:1px solid #33404b;color:var(--lcd);cursor:pointer}
+.tower{font-size:16px;line-height:16px;text-shadow:0 0 3px #000,0 0 6px #000;text-align:center}
+/* map layers */
+.leaflet-control-layers{background:rgba(21,27,32,.94)!important;color:var(--text);border:1px solid var(--line)!important;border-radius:6px!important}
+.leaflet-control-layers-expanded{padding:8px 10px 8px 8px;font-size:12px;line-height:1.75}
+.leaflet-control-layers-toggle{filter:invert(.85)}
+.leaflet-control-layers-separator{border-top-color:var(--line)!important}
+.lyr-note{color:var(--muted);font-size:10.5px;margin-left:18px;line-height:1.3;max-width:230px}
+.sunicon{font-size:22px;line-height:22px;text-align:center;filter:drop-shadow(0 0 6px #ffcc33)}
+.mufl{background:rgba(8,11,14,.75)!important;border:none!important;box-shadow:none!important;color:#fff!important;font:600 10px var(--mono)!important;padding:0 3px!important}
+.mufl::before{display:none}
+#spacewx{max-width:270px;background:rgba(21,27,32,.92);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:11px var(--mono);color:#cfd8df}
+#spacewx b{color:#fff}
+#hearBanner{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1000;background:#3a2a10;border:1px solid #f0a43a;color:#ffd49a;padding:7px 14px;border-radius:8px;font-weight:600;cursor:pointer;display:none;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.subhead{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:10px 0 5px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="boot">
+  <div class="inner">
+    <img src="/static/tesla.webp" alt="">
+    <blockquote>If you want to find the secrets of the universe, think in terms of energy, frequency and vibration.<cite>Nikola Tesla</cite></blockquote>
+    <div class="status"><div class="track"><i></i></div><div class="msg" id="bootMsg">Connecting…</div></div>
+  </div>
+</div>
+<div id="app" class="noside">
+<aside>
+  <header>
+    <button id="sideClose" title="Hide this panel">✕</button>
+    <h1>Kiwi<span>TDoA</span></h1>
+    <p>Listen on public KiwiSDRs worldwide, and triangulate what you hear.</p>
+  </header>
+  <section>
+    <h2>Receivers <span class="chip" id="rxCount">loading…</span></h2>
+    <label class="small" style="display:block;margin:0 0 6px"><input type="checkbox" id="autoNearest" style="vertical-align:-2px"> Start the nearest receiver when the page opens</label>
+    <p class="hint" id="autoMsg" style="margin:0 0 6px;display:none"></p>
+    <p class="hint" style="margin:0">Click a dot on the map, then <b>▶ Listen</b>. Tune with the radio below: scroll the digits, click the waterfall, or use ← →.</p>
+  </section>
+  <section id="fiSec">
+    <h2>On this frequency <span class="chip" id="fiUtc">—</span></h2>
+    <div id="fiBand"><p class="hint" style="margin:0">Loading the band plan and station schedule…</p></div>
+    <div id="fiNow"></div>
+    <div id="fiNear"></div>
+    <details class="manual" id="fiSchedD" style="margin-top:8px"><summary>Full schedule on <span id="fiF"></span> kHz</summary><div id="fiSched"></div></details>
+    <label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="fiMap" checked style="vertical-align:-2px"> Show transmitter sites on the map</label>
+    <div class="subhead">Find a station</div>
+    <input id="stSearch" placeholder="Name, country or site: BBC, Cuba, Okeechobee…" style="width:100%">
+    <div id="stResults" style="margin-top:6px;max-height:320px;overflow-y:auto"></div>
+    <p class="hint" style="margin:8px 0 0;font-size:11px">Schedules: <a style="color:var(--accent2)" href="http://www.eibispace.de/" target="_blank" rel="noopener">EiBi</a> (<span id="fiSeason">…</span>) · allocations: ITU Radio Regulations art. 5 (simplified)</p>
+  </section>
+  <section id="decSec">
+    <h2>Decoded <span class="chip" id="decChip">off</span></h2>
+    <div class="row" style="margin:0 0 4px">
+      <label class="small"><input type="checkbox" id="decVoice" checked style="vertical-align:-2px"> Speech to text (voice modes)</label>
+      <label class="small"><input type="checkbox" id="decCw" checked style="vertical-align:-2px"> Morse (CW)</label>
+      <button id="decClear" class="ghost" style="margin-left:auto;padding:2px 8px">Clear</button>
+    </div>
+    <div id="decState"></div>
+    <div id="decLines"><p class="hint" style="margin:0">Listen on a frequency: speech and Morse are written out here once the dial has been still for 2 s. Runs on this computer (Whisper on your GPU); nothing is sent online.</p></div>
+    <div class="subhead">Callsigns heard <span class="hint" id="callN"></span></div>
+    <div id="calls"><p class="hint" style="margin:0">None yet. A callsign in the text is looked up and put on the map.</p></div>
+    <p class="hint" style="margin:6px 0 0;font-size:11px">A callsign said on air is either the station talking or the one it's calling. Locations: US licence address (FCC, via callook.info), the station's grid from PSK Reporter, or the country's reference point (cty.dat).</p>
+  </section>
+  <section>
+    <h2>Bookmarks <span class="chip" id="bmN">0</span></h2>
+    <div id="bmList"><p class="hint" style="margin:0">Press ☆ under the frequency (or b) to bookmark it. Give it a label here.</p></div>
+  </section>
+  <section>
+    <h2>Recordings</h2>
+    <div id="recList"><p class="hint" style="margin:0">Press ⏺ Rec to record what you hear to MP3.</p></div>
+  </section>
+  <section>
+    <h2>Locate a transmitter</h2>
+    <p class="hint" style="margin:0 0 8px">Tune to a signal and press <b style="color:#8ff0bd">◎ Locate</b> under the radio. Receivers are chosen for you; the result appears on the map.</p>
+    <p id="tdoaWhy" style="display:none;margin:0 0 8px;padding:7px 9px;border-radius:6px;background:#2a1416;border:1px solid #5a2a2e;color:#ffb3b5;font-size:12px"></p>
+    <details class="manual"><summary>Manual mode <span class="chip" id="selCount" style="margin-left:4px">0 selected</span></summary>
+    <ul id="sel"></ul>
+    <div class="row">
+      <button id="autoPick" style="flex:1" title="Pick receivers spread across the current map view that can do TDoA on this frequency">Auto-pick in view</button>
+      <select id="pickN" title="How many to pick"><option>4</option><option selected>5</option><option>6</option><option>7</option></select>
+      <button id="clearSel" class="ghost">Clear</button>
+    </div>
+    <div class="row">
+      <label class="small" style="width:58px">Record</label>
+      <select id="secs" style="flex:1"><option value="20">20 s</option><option value="30" selected>30 s</option><option value="45">45 s</option></select>
+      <label class="small">Model</label>
+      <select id="model"><option value="auto" selected>auto</option><option value="ground">ground</option><option value="sky">sky</option></select>
+    </div>
+    <div class="row">
+      <label class="small" style="width:58px">Keep ±</label>
+      <select id="lp" style="flex:1" title="Only correlate this much bandwidth around the tuned frequency">
+        <option value="3500" selected>channel (±3.5 kHz)</option><option value="0">all (±5 kHz)</option><option value="3000">±3 kHz</option><option value="1500">±1.5 kHz</option><option value="500">±500 Hz</option>
+      </select>
+    </div>
+    <div class="row">
+      <label class="small"><input type="checkbox" id="within" style="vertical-align:-2px"> Only accept a solution inside the current map view</label>
+    </div>
+    <button class="primary" id="runBtn" style="width:100%">Triangulate on <span id="runFreq">10000.00</span> kHz</button>
+    <p class="hint" style="margin:6px 0 0">Needs 3+ receivers (4–6 surrounding the target is best) that all hear the signal. Listen first to check.</p>
+    <pre id="log" style="display:none"></pre>
+    </details>
+  </section>
+  <section id="result" style="display:none">
+    <h2>Result <span><select id="pastRuns" style="padding:2px 4px;font-size:11px"></select></span></h2>
+    <div id="resBody"></div>
+  </section>
+</aside>
+
+<main>
+  <button id="sideOpen" title="Show the side panel: frequency info, decoded text, bookmarks, recordings, Locate">☰ Panel</button>
+  <div id="map"></div><div id="hearBanner">🔇 Click anywhere to hear the audio</div>
+  <div id="radio">
+    <div id="wfwrap">
+      <canvas id="spectrum"></canvas>
+      <canvas id="scale"></canvas>
+      <canvas id="bands"></canvas>
+      <canvas id="wf" width="1024" height="144"></canvas>
+      <div id="pb"></div><div id="pbLine"></div><div id="hoverF"></div>
+      <div id="wfMsg">Pick a receiver on the map and press ▶ Listen: its live waterfall appears here.</div>
+      <button id="collapse" title="Hide/show waterfall">▾ waterfall</button>
+      <div class="wfctl">
+        <button id="zoomOut" title="Zoom out (−)">−</button><span id="zoomTxt">—</span><button id="zoomIn" title="Zoom in (+)">+</button>
+        <button id="wfCenter" title="Centre on the tuned frequency">⌖</button>
+        <span style="margin-left:6px">range</span><input type="range" id="wfRange" min="20" max="90" value="50" title="Colour range, dB">
+        <span>floor</span><input type="range" id="wfFloor" min="-20" max="20" value="0" title="Colour floor offset, dB">
+      </div>
+    </div>
+    <div id="panel">
+      <div id="meterBox" class="bezel">
+        <canvas id="meter" width="500" height="192"></canvas>
+        <div id="rxName">No receiver</div>
+        <div id="rxSub">—</div>
+      </div>
+      <div id="center">
+        <div id="vfoBox" class="bezel">
+          <div style="min-width:0;flex:1">
+            <div id="vfo" title="Scroll a digit to tune it · click to type a frequency"></div>
+            <input id="vfoInput" placeholder="kHz, e.g. 9955 or 7.074 MHz">
+          </div>
+          <div id="vfoSide"><span id="modeLcd">AM</span><span class="unit">MHz</span><span id="stepLcd">step 5 kHz</span></div>
+        </div>
+        <div class="keys" id="modeKeys"></div>
+        <div class="ctlrow">
+          <span class="lbl">Band</span>
+          <select id="band"></select>
+          <span class="lbl">Step</span>
+          <select id="step">
+            <option value="0.01">10 Hz</option><option value="0.1">100 Hz</option><option value="0.5">500 Hz</option>
+            <option value="1">1 kHz</option><option value="5">5 kHz</option><option value="9">9 kHz</option><option value="10">10 kHz</option>
+          </select>
+          <a id="kiwiLink" target="_blank" rel="noopener" style="color:var(--accent2);font-size:12px;margin-left:auto;display:none">Open on Kiwi ↗</a>
+        </div>
+        <div class="ctlrow">
+          <button id="prevF" class="tbtn" title="Previous frequency in the scan list ([)">⏮</button>
+          <button id="scanBtn" class="tbtn" title="Scan: step through the list, stop on each signal, set the mode it looks like">Scan</button>
+          <button id="nextF" class="tbtn" title="Next frequency in the scan list (])">⏭</button>
+          <select id="scanSrc" title="What next/previous/scan step through">
+            <option value="sig">signals on the waterfall</option><option value="known">stations &amp; channels</option><option value="bm">bookmarks</option>
+          </select>
+          <select id="scanDwell" title="How long to stay on each signal"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="60">1 min</option></select>
+          <button id="autoMode" class="tbtn" title="Look at the signal and pick the mode it most likely is">Auto mode</button>
+          <button id="bmBtn" class="tbtn" title="Bookmark this frequency (b)">☆</button>
+        </div>
+        <div class="ctlrow" id="tsRow">
+          <button id="tsBack" class="tbtn" title="Back 10 s">⏪</button>
+          <button id="tsPlay" class="tbtn" title="Pause / play (space)">⏸</button>
+          <button id="tsFwd" class="tbtn" title="Forward 10 s">⏩</button>
+          <input type="range" id="tsScrub" min="-300" max="0" step="0.5" value="0" title="The last 5 minutes" style="flex:1;min-width:80px;padding:0">
+          <span id="tsTime" class="lcdsm">LIVE</span>
+          <button id="tsLive" class="tbtn on" title="Back to live">LIVE</button>
+          <button id="recBtn" class="tbtn" title="Record what you hear to MP3 (from where you are in the buffer)">⏺ Rec</button>
+        </div>
+      </div>
+      <div id="right">
+        <canvas id="aspec" width="460" height="116"></canvas>
+        <div class="knobrow"><span class="lbl">Vol</span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="0.8"><button id="mute" class="key" style="padding:4px 10px 4px 18px">Mute</button></div>
+        <div class="knobrow"><button id="power" style="flex:1">⏻ Off</button><button id="locate" style="flex:1.4" title="Find where this frequency is transmitted from: records it on several receivers at once and works out the location (about 45 s)">◎ Locate</button></div>
+        <div id="status"></div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const SID = 'ui' + Math.random().toString(36).slice(2, 12);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const MODES = {am: [-4900, 4900], amn: [-2500, 2500], usb: [300, 2700], lsb: [-2700, -300], cw: [300, 700], nbfm: [-6000, 6000]};
+// CW: the receiver's filter passes 300-700 Hz above its tuning, so tune it 500 Hz below the dial.
+// Then the dial (and a click on the waterfall) is the carrier's own frequency, as on a real CW radio.
+const CW_OFFSET = 0.5;
+const rxFreq = () => st.mode === 'cw' ? st.freq - CW_OFFSET : st.freq;
+const MODE_STEP = {am: 5, amn: 5, usb: 0.1, lsb: 0.1, cw: 0.01, nbfm: 5};
+const BANDS = [
+  ['Broadcast', [['LW', 153, 279, 'am'], ['MW', 531, 1701, 'am'], ['120 m', 2300, 2495, 'am'], ['90 m', 3200, 3400, 'am'],
+    ['75 m', 3900, 4000, 'am'], ['60 m', 4750, 5060, 'am'], ['49 m', 5900, 6200, 'am'], ['41 m', 7200, 7450, 'am'],
+    ['31 m', 9400, 9900, 'am'], ['25 m', 11600, 12100, 'am'], ['22 m', 13570, 13870, 'am'], ['19 m', 15100, 15800, 'am'],
+    ['16 m', 17480, 17900, 'am'], ['13 m', 21450, 21850, 'am'], ['11 m', 25670, 26100, 'am']]],
+  ['Amateur', [['160 m', 1800, 2000, 'lsb'], ['80 m', 3500, 4000, 'lsb'], ['60 m', 5330, 5410, 'usb'], ['40 m', 7000, 7300, 'lsb'],
+    ['30 m', 10100, 10150, 'cw'], ['20 m', 14000, 14350, 'usb'], ['17 m', 18068, 18168, 'usb'], ['15 m', 21000, 21450, 'usb'],
+    ['12 m', 24890, 24990, 'usb'], ['10 m', 28000, 29700, 'usb']]],
+  ['Time & utility', [['WWV 2.5', 2500, 2500, 'am'], ['WWV 5', 5000, 5000, 'am'], ['WWV 10', 10000, 10000, 'am'],
+    ['WWV 15', 15000, 15000, 'am'], ['WWV 20', 20000, 20000, 'am'], ['CHU 3.33', 3330, 3330, 'am'], ['CHU 7.85', 7850, 7850, 'am'],
+    ['CHU 14.67', 14670, 14670, 'am'], ['RAF Volmet', 5450, 5450, 'usb'], ['Shannon Volmet', 5505, 5505, 'usb']]]];
+
+const st = {freq: 10000, mode: 'am', step: 5, rx: null, muted: false};
+let RX = [], byKey = new Map(), markers = new Map();
+const selected = new Map();
+let resultLayer = null;
+const key = r => r.host + ':' + r.port;
+const maxF = () => st.rx ? (st.rx.band_hi_khz > 30001 ? 32000 : 30000) : 30000;
+const covers = r => r.band_lo_khz <= st.freq && st.freq <= r.band_hi_khz;
+const usable = r => r.tdoa_ready && !r.full && covers(r);
+const canListen = r => r.api_ok !== false && !r.full && covers(r);
+
+// ================================================================ map
+const map = L.map('map', {worldCopyJump: true}).setView([38, -30], 3);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 12, className: 'dark-tiles',
+  attribution: '&copy; OpenStreetMap contributors'}).addTo(map);
+const legend = L.control({position: 'bottomright'});
+legend.onAdd = () => { const d = L.DomUtil.create('div', 'legend');
+  d.innerHTML = '<span class="dot" style="background:#4cc38a"></span>TDoA-capable, free<br><span class="dot" style="background:#3b9eff"></span>listen only<br>' +
+    '<span class="dot" style="background:#8a6bb8"></span>browser only (open on Kiwi)<br><span class="dot" style="background:#55616b"></span>full / doesn\'t cover freq<br><span class="dot" style="border:2px solid #f0a43a"></span>selected for TDoA';
+  return d; };
+legend.addTo(map);
+
+function styleFor(r) {
+  const k = key(r), sel = selected.has(k), on = st.rx && key(st.rx) === k;
+  let fill = '#55616b', op = 0.55;
+  if (!r.full && covers(r)) { fill = r.api_ok === false ? '#8a6bb8' : r.tdoa_ready ? '#4cc38a' : '#3b9eff'; op = r.api_ok === false ? 0.6 : 0.9; }
+  return {radius: on ? 8 : sel ? 7 : 5, fillColor: on ? '#e5484d' : fill, fillOpacity: op,
+          color: sel ? '#f0a43a' : on ? '#ff8f92' : '#0b0f12', weight: sel || on ? 3 : 1, className: on ? 'pulse' : ''};
+}
+function popupHtml(r) {
+  const k = key(r), f = st.freq.toFixed(2);
+  return `<b>${esc(r.name)}</b><br>
+    <span class="hint">${r.lat.toFixed(3)}, ${r.lon.toFixed(3)} · ${r.users}/${r.users_max} users · ${r.band_lo_khz/1000}-${r.band_hi_khz/1000} MHz</span><br>
+    ${r.antenna ? '<span class="hint">Antenna: ' + esc(r.antenna).slice(0, 90) + '</span><br>' : ''}
+    ${r.tdoa_ready ? '<span class="ok">GPS time stamps on (' + r.fixes_min + ' fixes/min), TDoA allowed</span>'
+                   : '<span class="no">Not usable for TDoA' + (r.tdoa_ok ? ' (no live GPS)' : ' (disabled by owner)') + '</span>'}
+    ${r.api_ok === false ? '<br><span style="color:#c5a8f0">The owner allows browser listeners only: use Open Kiwi.</span>' : ''}
+    ${r.full ? '<br><span style="color:#ff9a9d">All slots in use</span>' : ''}
+    ${!covers(r) ? '<br><span style="color:#ff9a9d">Does not cover ' + f + ' kHz</span>' : ''}
+    <div class="pop-actions">
+      <button data-act="listen" data-k="${esc(k)}" ${canListen(r) ? '' : 'disabled'}>▶ Listen</button>
+      <button data-act="sel" data-k="${esc(k)}" ${!r.tdoa_ready ? 'disabled' : ''}>${selected.has(k) ? '− Remove from' : '+ Add to'} TDoA</button>
+      <a href="http://${esc(r.host)}:${r.port}/?f=${f}${st.mode}" target="_blank" rel="noopener">Open Kiwi ↗</a>
+    </div>`;
+}
+async function loadReceivers() {
+  try { RX = await (await fetch('/api/receivers')).json(); } catch (e) { $('#rxCount').textContent = 'list failed'; return; }
+  for (const r of RX) {
+    const k = key(r); if (byKey.has(k)) continue; byKey.set(k, r);
+    const m = L.circleMarker([r.lat, r.lon], styleFor(r)).addTo(map);
+    m.bindPopup(() => popupHtml(r));
+    m.bindTooltip(() => esc(r.name.slice(0, 60)), {direction: 'top', offset: [0, -4]});
+    markers.set(k, m);
+  }
+  refreshMarkers();
+}
+function refreshMarkers() {
+  let n = 0, t = 0;
+  for (const [k, m] of markers) { const r = byKey.get(k); m.setStyle(styleFor(r)); if (!r.full && covers(r)) { n++; if (r.tdoa_ready) t++; } }
+  $('#rxCount').textContent = `${n} on freq · ${t} TDoA`;
+}
+let markerTimer = null;
+function refreshMarkersSoon() { clearTimeout(markerTimer); markerTimer = setTimeout(refreshMarkers, 300); }
+function restyle(k) { const m = markers.get(k); if (m) m.setStyle(styleFor(byKey.get(k))); }
+map.on('popupopen', e => {
+  e.popup.getElement().querySelectorAll('button[data-act]').forEach(b => b.onclick = () => {
+    const r = byKey.get(b.dataset.k);
+    if (b.dataset.act === 'listen') { listen(r); map.closePopup(); }
+    else { toggleSel(r); e.popup.setContent(popupHtml(r)); }
+  });
+});
+
+// ================================================================ VFO / tuning
+function renderVFO() {
+  const hz = Math.round(st.freq * 1000), s = String(hz).padStart(8, ' ');   // up to 32,000,000 Hz
+  let h = '', lead = true;
+  for (let i = 0; i < 8; i++) {
+    const p = 7 - i;                         // power of ten in Hz
+    const ch = s[i] === ' ' ? '0' : s[i];
+    if (s[i] !== ' ' && s[i] !== '0') lead = false;
+    if (p < 6) lead = lead && p >= 6;        // digits below 1 MHz are never "leading"
+    h += `<span class="d${lead && p >= 6 ? ' lead' : ''}" data-p="${p}">${ch}</span>`;
+    if (p === 6 || p === 3) h += '<span class="sep">.</span>';
+  }
+  $('#vfo').innerHTML = h;
+  $('#modeLcd').textContent = st.mode.toUpperCase();
+  $('#stepLcd').textContent = 'step ' + ($('#step').selectedOptions[0]?.textContent || '');
+  $('#runFreq').textContent = st.freq.toFixed(2);
+  if (st.rx) $('#kiwiLink').href = `http://${st.rx.host}:${st.rx.port}/?f=${st.freq.toFixed(2)}${st.mode}`;
+}
+let tuneTimer = null;
+function setFreq(f, opts = {}) {
+  f = Math.max(0.01, Math.min(maxF(), Math.round(f * 1000) / 1000));
+  st.freq = f;
+  renderVFO(); drawOverlay(); refreshMarkersSoon(); freqInfoSoon(); wsprFollow();
+  if (!opts.scan && typeof scan !== 'undefined' && scan.on) scanStop('you tuned');
+  if (!opts.step && typeof stepRef !== 'undefined') stepRef = null;
+  if (typeof bmRefresh === 'function') bmRefresh();
+  if (curJob && Math.abs(f - curJob.freq) > 0.05) cancelJob(`you tuned away from ${curJob.freq.toFixed(2)} kHz`);
+  if (st.rx && audio.live) { clearTimeout(tuneTimer); tuneTimer = setTimeout(sendTune, 60); }
+  if (!opts.noRecenter) keepInView();
+}
+function setMode(m, opts = {}) {
+  st.mode = m; st.step = MODE_STEP[m]; $('#step').value = String(st.step);
+  document.querySelectorAll('#modeKeys .key').forEach(k => k.classList.toggle('on', k.dataset.m === m));
+  setFreq(st.freq, opts);
+}
+async function sendTune() {
+  try { await fetch('/api/radio/tune?sid=' + SID, {method: 'POST', body: JSON.stringify({freq: rxFreq(), mode: st.mode})}); } catch (e) {}
+}
+for (const m of Object.keys(MODES)) {
+  const b = document.createElement('button'); b.className = 'key'; b.dataset.m = m; b.textContent = m === 'amn' ? 'AM-N' : m.toUpperCase();
+  b.onclick = () => setMode(m); $('#modeKeys').appendChild(b);
+}
+$('#step').onchange = e => { st.step = parseFloat(e.target.value); renderVFO(); };
+// band menu
+{
+  const sel = $('#band'); sel.innerHTML = '<option value="">—</option>';
+  BANDS.forEach(([g, items], gi) => { const og = document.createElement('optgroup'); og.label = g;
+    items.forEach(([n, lo, hi], i) => { const o = document.createElement('option'); o.value = gi + ':' + i;
+      o.textContent = lo === hi ? `${n}  (${lo} kHz)` : `${n}  (${lo}–${hi})`; og.appendChild(o); });
+    sel.appendChild(og); });
+  sel.onchange = () => {
+    if (!sel.value) return;
+    const [gi, i] = sel.value.split(':').map(Number), [, lo, hi, mode] = BANDS[gi][1][i];
+    setMode(mode);
+    const c = (lo + hi) / 2, bw = Math.max(hi - lo, 20) * 1.15;
+    setFreq(lo === hi ? lo : c, {noRecenter: true});
+    wfSet(c, Math.max(0, Math.min(14, Math.floor(Math.log2(maxF() / bw)))));
+    sel.blur();
+  };
+}
+// digit scrolling / clicking
+$('#vfo').addEventListener('wheel', e => {
+  e.preventDefault();
+  const d = e.target.closest('.d'); const p = d ? +d.dataset.p : Math.round(Math.log10(st.step * 1000));
+  setFreq(st.freq + (e.deltaY < 0 ? 1 : -1) * 10 ** p / 1000);
+}, {passive: false});
+$('#vfo').addEventListener('click', () => {
+  const inp = $('#vfoInput'); $('#vfo').style.display = 'none'; inp.style.display = 'block'; inp.value = st.freq.toFixed(3); inp.focus(); inp.select();
+});
+function closeVfoInput(apply) {
+  const inp = $('#vfoInput');
+  if (apply) {
+    const m = inp.value.trim().toLowerCase().match(/^([\d.,]+)\s*(mhz|khz|hz|m|k)?$/);
+    if (m) { let v = parseFloat(m[1].replace(',', '.')), u = m[2] || (v < 32 ? 'mhz' : 'khz');
+      v = u[0] === 'm' ? v * 1000 : u === 'hz' ? v / 1000 : v; if (v > 0) setFreq(v); }
+  }
+  inp.style.display = 'none'; $('#vfo').style.display = '';
+}
+$('#vfoInput').addEventListener('keydown', e => { if (e.key === 'Enter') closeVfoInput(true); if (e.key === 'Escape') closeVfoInput(false); });
+$('#vfoInput').addEventListener('blur', () => closeVfoInput(true));
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,select,textarea')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { setFreq(st.freq + st.step * (e.key === 'ArrowUp' ? 10 : 1)); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { setFreq(st.freq - st.step * (e.key === 'ArrowDown' ? 10 : 1)); e.preventDefault(); }
+  else if (e.key === '+' || e.key === '=') zoomBy(1);
+  else if (e.key === '-') zoomBy(-1);
+});
+
+// ================================================================ S-meter (analog)
+const meter = {target: -127, val: -127, peak: -127, peakT: 0};
+function drawMeter() {
+  const c = $('#meter'), g = c.getContext('2d'), W = c.width, H = c.height;
+  meter.val += (meter.target - meter.val) * (meter.target > meter.val ? 0.35 : 0.08);
+  if (meter.val > meter.peak || performance.now() - meter.peakT > 1500) { meter.peak = meter.val; meter.peakT = performance.now(); }
+  g.clearRect(0, 0, W, H);
+  // face
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#f3e6c4'); grd.addColorStop(1, '#d9c79c');
+  g.fillStyle = grd; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 10); g.fill();
+  const cx = W / 2, cy = H * 1.55, R = H * 1.32;
+  // dBm -> angle: S0 (-127) .. S9 (-73) .. S9+60 (-13)
+  const ang = dbm => { const f = Math.max(0, Math.min(1, (dbm + 127) / 114)); return -0.62 + f * 1.24; };
+  g.lineWidth = 3; g.strokeStyle = '#2b2b2b'; g.beginPath(); g.arc(cx, cy, R, -Math.PI / 2 - 0.62, -Math.PI / 2 + ang(-73)); g.stroke();
+  g.strokeStyle = '#c4291c'; g.beginPath(); g.arc(cx, cy, R, -Math.PI / 2 + ang(-73), -Math.PI / 2 + 0.62); g.stroke();
+  g.font = '600 17px system-ui'; g.textAlign = 'center';
+  const ticks = [[1, -121], [3, -109], [5, -97], [7, -85], [9, -73], ['+20', -53], ['+40', -33], ['+60', -13]];
+  for (const [lab, db] of ticks) {
+    const a = ang(db) - Math.PI / 2, x1 = cx + Math.cos(a) * R, y1 = cy + Math.sin(a) * R;
+    const x2 = cx + Math.cos(a) * (R - 12), y2 = cy + Math.sin(a) * (R - 12);
+    g.strokeStyle = db > -73 ? '#c4291c' : '#2b2b2b'; g.lineWidth = 2; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    g.fillStyle = db > -73 ? '#c4291c' : '#2b2b2b';
+    g.fillText(lab, cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 18) + 6);
+  }
+  g.font = '700 13px system-ui'; g.fillStyle = '#5a4a2a'; g.textAlign = 'left'; g.fillText('SIGNAL', 18, H - 16);
+  // peak marker + needle
+  const pa = ang(meter.peak) - Math.PI / 2;
+  g.strokeStyle = 'rgba(196,41,28,.5)'; g.lineWidth = 2; g.beginPath();
+  g.moveTo(cx + Math.cos(pa) * (R - 2), cy + Math.sin(pa) * (R - 2)); g.lineTo(cx + Math.cos(pa) * (R - 16), cy + Math.sin(pa) * (R - 16)); g.stroke();
+  const a = ang(meter.val) - Math.PI / 2;
+  g.strokeStyle = '#151515'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx + Math.cos(a) * (R * 0.45), cy + Math.sin(a) * (R * 0.45));
+  g.lineTo(cx + Math.cos(a) * (R + 4), cy + Math.sin(a) * (R + 4)); g.stroke();
+  // digital readout
+  g.font = '600 15px ' + getComputedStyle(document.body).getPropertyValue('--mono'); g.fillStyle = '#3b3020'; g.textAlign = 'right';
+  const s = 9 + (meter.target + 73) / 6;
+  g.fillText(audio.live ? `${s <= 9 ? 'S' + Math.max(0, Math.round(s)) : 'S9+' + Math.round(meter.target + 73)}  ${Math.round(meter.target)} dBm` : 'OFF', W - 18, H - 16);
+  requestAnimationFrame(drawMeter);
+}
+
+// ================================================================ audio
+const audio = {ac: null, gain: null, an: null, ctrl: null, t: 0, gen: 0, live: false};
+function status(msg, err) { const s = $('#status'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
+
+async function listen(r, opts = {}) {
+  if (!r) return;
+  const gen = ++audio.gen;
+  clearTimeout(rc.audioTimer); clearTimeout(rc.wfTimer);
+  if (!opts.resume) { rc.audioTries = 0; rc.wfTries = 0; }
+  const keepView = opts.resume && wf.view ? {cf: wf.view.start + wf.view.span / 2, zoom: wf.view.zoom} : null;
+  stopStreams(false);
+  const prev = st.rx; st.rx = r; if (prev) restyle(key(prev)); restyle(key(r));
+  if (!opts.resume && (!prev || key(prev) !== key(r))) tsReset(0);   // new receiver: new buffer
+  if (st.freq > maxF()) setFreq(maxF());
+  $('#rxName').textContent = r.name; $('#rxSub').textContent = `${r.host}:${r.port} · ${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}`;
+  $('#kiwiLink').style.display = ''; renderVFO(); freqInfoSoon(true);
+  $('#power').classList.add('on'); $('#power').textContent = '⏻ On';
+  if (opts.resume) status(`Reconnecting to ${r.name.slice(0, 40)}… (try ${rc.audioTries} of ${RC_MAX})`);
+  else { status('Connecting…'); wfMsg('Connecting…'); }
+  if (!audio.ac) {
+    audio.ac = new AudioContext();
+    audio.gain = audio.ac.createGain(); audio.gain.connect(audio.ac.destination);
+    audio.an = audio.ac.createAnalyser(); audio.an.fftSize = 1024; audio.an.smoothingTimeConstant = 0.6;
+    applyVol(); drawASpec();
+  }
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) audio.ac.resume().catch(() => {});
+  else await audio.ac.resume();
+  audio.ctrl = new AbortController();
+  const q = new URLSearchParams({sid: SID, host: r.host, port: r.port, freq: rxFreq().toFixed(3), mode: st.mode, lat: r.lat, lon: r.lon});
+  let res;
+  const ctl = audio.ctrl, giveUp = setTimeout(() => ctl.abort(), 25000);
+  try { res = await fetch('/api/listen?' + q, {signal: audio.ctrl.signal}); }
+  catch (e) { clearTimeout(giveUp); if (gen === audio.gen) {
+      if (opts.resume) return audioLost(r, gen, 'No answer');
+      stopStreams(true); status('No answer from receiver', true); wfMsg('No answer from this receiver: try another one.'); } return; }
+  clearTimeout(giveUp);
+  if (!res.ok) {
+    let msg = 'receiver refused'; try { msg = (await res.json()).error; } catch (e) {}
+    if (gen === audio.gen) {
+      if (opts.resume) return audioLost(r, gen, msg);
+      stopStreams(true); status(msg, true); wfMsg(msg + ' Try another receiver.'); }
+    return;
+  }
+  const sr = parseInt(res.headers.get('X-Sample-Rate')), ch = parseInt(res.headers.get('X-Channels')) || 1;
+  audio.live = true; audio.lastData = audio.connectedAt = performance.now();
+  status(opts.resume ? `Reconnected · audio ${sr} Hz` : `Audio ${sr} Hz`);
+  pollStatus(gen);
+  startWaterfall(gen, keepView);
+  const reader = res.body.getReader();
+  let left = new Uint8Array(0), pend = [], pendLen = 0; audio.t = 0;
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done || gen !== audio.gen) break;
+      audio.lastData = performance.now();
+      let b = value;
+      if (left.length) { const c = new Uint8Array(left.length + b.length); c.set(left); c.set(b, left.length); b = c; }
+      const fb = 2 * ch, n = Math.floor(b.length / fb) * fb; left = b.slice(n);
+      const dv = new DataView(b.buffer, b.byteOffset, n), frames = n / fb, f = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) f[i] = dv.getInt16(i * fb, true) / 32768;
+      tsPush(f, sr);
+    }
+  } catch (e) {}
+  if (gen === audio.gen) { audio.live = false; audioLost(r, gen, audio.stalled ? 'Audio stalled' : 'Stream dropped'); }
+}
+// ---------------- auto-reconnect: same receiver, frequency, mode and waterfall view
+const RC_MAX = 6, RC_DELAY = [2, 4, 8, 15, 30, 30];
+const rc = {audioTries: 0, wfTries: 0, audioTimer: null, wfTimer: null};
+function audioLost(r, gen, why) {
+  audio.stalled = false; audio.live = false; meter.target = -127;
+  if (gen !== audio.gen || !st.rx || key(st.rx) !== key(r)) return;
+  if (rc.audioTries >= RC_MAX) {
+    stopStreams(true);
+    status(`Lost ${r.name.slice(0, 40)} after ${RC_MAX} reconnect tries: ${why}`, true);
+    wfMsg(`Lost the connection to this receiver (${why}). Press ▶ Listen to try again, or pick another receiver.`);
+    return;
+  }
+  const d = RC_DELAY[rc.audioTries++];
+  status(`${why}: reconnecting in ${d} s (try ${rc.audioTries} of ${RC_MAX})`, true);
+  wfMsg(`${why}. Reconnecting in ${d} s…`);
+  clearTimeout(rc.audioTimer);
+  rc.audioTimer = setTimeout(() => { if (gen === audio.gen && st.rx && key(st.rx) === key(r)) listen(r, {resume: true}); }, d * 1000);
+}
+function wfLost(gen, why) {
+  wf.stalled = false; wf.live = false;
+  if (gen !== audio.gen || !audio.live) return;          // audio is reconnecting both, or we stopped
+  if (rc.wfTries >= RC_MAX) { wfMsg(`Waterfall lost (${why}); audio continues. Press ⌖ to try again.`); return; }
+  const d = RC_DELAY[rc.wfTries++], v = wf.view ? {cf: wf.view.start + wf.view.span / 2, zoom: wf.view.zoom} : null;
+  wfMsg(`Waterfall ${why.toLowerCase()}: reconnecting in ${d} s…`);
+  clearTimeout(rc.wfTimer);
+  rc.wfTimer = setTimeout(() => { if (gen === audio.gen && audio.live) startWaterfall(gen, v); }, d * 1000);
+}
+// watchdog: a stream that stops delivering without closing counts as dropped
+setInterval(() => {
+  const now = performance.now();
+  if (audio.live && audio.ctrl) {
+    if (now - audio.lastData > 6000) { audio.stalled = true; audio.ctrl.abort(); }
+    else if (now - audio.connectedAt > 20000) rc.audioTries = 0;      // healthy again: fresh budget
+  }
+  if (wf.live && wf.ctrl) {
+    if (now - wf.lastData > 8000) { wf.stalled = true; wf.ctrl.abort(); }
+    else if (now - wf.connectedAt > 20000) rc.wfTries = 0;
+  }
+}, 2000);
+function schedule(chunks, len, sr) {
+  const buf = audio.ac.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  let o = 0; for (const c of chunks) { d.set(c, o); o += c.length; }
+  const now = audio.ac.currentTime;
+  if (audio.t < now + 0.05) audio.t = now + 0.35;
+  if (audio.t > now + 2.5) return;
+  const s = audio.ac.createBufferSource(); s.buffer = buf; s.connect(audio.gain); s.connect(audio.an); s.start(audio.t); audio.t += buf.duration;
+}
+function stopStreams(clear = true) {
+  if (audio.ctrl) audio.ctrl.abort(); audio.ctrl = null;
+  if (wf.ctrl) wf.ctrl.abort(); wf.ctrl = null;
+  audio.live = false; wf.live = false;
+  if (clear) {
+    audio.gen++; clearTimeout(rc.audioTimer); clearTimeout(rc.wfTimer);
+    fetch('/api/listen/stop?sid=' + SID, {method: 'POST'});
+    const prev = st.rx; st.rx = null; if (prev) restyle(key(prev));
+    $('#power').classList.remove('on'); $('#power').textContent = '⏻ Off';
+    $('#rxName').textContent = 'No receiver'; $('#rxSub').textContent = '—'; $('#kiwiLink').style.display = 'none'; freqInfoSoon(true);
+    meter.target = -127; status('');
+    wfMsg('Pick a receiver on the map and press ▶ Listen: its live waterfall appears here.');
+  }
+}
+$('#power').onclick = () => { if (st.rx) stopStreams(true); else status('Pick a receiver on the map first', true); };
+function applyVol() { if (audio.gain) audio.gain.gain.value = st.muted ? 0 : parseFloat($('#vol').value); }
+$('#vol').oninput = applyVol;
+$('#mute').onclick = () => { st.muted = !st.muted; $('#mute').classList.toggle('on', st.muted); applyVol(); };
+async function pollStatus(gen) {
+  while (gen === audio.gen) {
+    try {
+      const s = await (await fetch('/api/listen/status?sid=' + SID)).json();
+      if (gen !== audio.gen) break;
+      if (s.running && s.rssi != null) meter.target = s.rssi;
+      if (!s.running) { meter.target = -127; break; }
+    } catch (e) {}
+    await sleep(250);
+  }
+}
+function drawASpec() {
+  const c = $('#aspec'), g = c.getContext('2d'), data = new Uint8Array(audio.an.frequencyBinCount);
+  (function loop() {
+    audio.an.getByteFrequencyData(data);
+    g.fillStyle = '#0a0d10'; g.fillRect(0, 0, c.width, c.height);
+    const n = data.length / 2, w = c.width / n;              // show 0..sr/4 (where speech is)
+    for (let i = 0; i < n; i++) { const h = data[i] / 255 * c.height;
+      g.fillStyle = `hsl(${150 - data[i] / 2},70%,${32 + data[i] / 10}%)`; g.fillRect(i * w, c.height - h, Math.max(1, w), h); }
+    g.fillStyle = '#7b8a96'; g.font = '18px system-ui'; g.fillText('AUDIO', 8, 22);
+    requestAnimationFrame(loop);
+  })();
+}
+
+// ================================================================ waterfall
+const wf = {ctrl: null, live: false, view: null, req: {cf: 10000, zoom: 6}, avg: null, floor: -120, lut: null, rows: []};
+const WFC = $('#wf'), WFG = WFC.getContext('2d');
+const tmp = document.createElement('canvas'); tmp.width = WFC.width; tmp.height = WFC.height;
+wf.lut = (() => {   // colour map
+  const stops = [[0, [0, 0, 16]], [.18, [0, 0, 110]], [.36, [0, 80, 210]], [.52, [0, 190, 210]], [.66, [110, 235, 90]],
+                 [.8, [255, 215, 30]], [.92, [255, 85, 30]], [1, [255, 255, 255]]];
+  const lut = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) { const x = i / 255; let k = 0; while (stops[k + 1][0] < x) k++;
+    const [x0, c0] = stops[k], [x1, c1] = stops[k + 1], t = (x - x0) / (x1 - x0);
+    for (let j = 0; j < 3; j++) lut[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * t; }
+  return lut; })();
+function wfMsg(m) { const e = $('#wfMsg'); e.textContent = m || ''; e.style.display = m ? '' : 'none'; }
+function curView() {
+  if (wf.view) return wf.view;
+  const span = maxF() / 2 ** wf.req.zoom; let start = wf.req.cf - span / 2;
+  start = Math.max(0, Math.min(maxF() - span, start)); return {start, span, zoom: wf.req.zoom};
+}
+const f2x = f => { const v = curView(); return (f - v.start) / v.span; };          // 0..1
+const x2f = x => { const v = curView(); return v.start + x * v.span; };
+
+async function startWaterfall(gen, keep) {
+  if (wf.ctrl) wf.ctrl.abort();
+  const ctl = wf.ctrl = new AbortController(); wf.view = null; wf.avg = null;
+  const zoom = wf.req.zoom = keep ? keep.zoom : Math.max(wf.req.zoom, 3);
+  const cf = wf.req.cf = keep ? keep.cf : st.freq;
+  let res;
+  try { res = await fetch(`/api/waterfall?sid=${SID}&cf=${cf.toFixed(3)}&zoom=${zoom}`, {signal: ctl.signal}); }
+  catch (e) { if (gen === audio.gen && wf.ctrl === ctl && !ctl.signal.aborted) wfLost(gen, 'No answer'); return; }
+  if (!res.ok) { let m = 'not available'; try { m = (await res.json()).error; } catch (e) {}
+    if (gen === audio.gen) { if (keep) wfLost(gen, 'Refused'); else wfMsg('Waterfall ' + m); } return; }
+  wf.live = true; wf.lastData = wf.connectedAt = performance.now(); wfMsg('');
+  const reader = res.body.getReader();
+  let buf = new Uint8Array(0);
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done || gen !== audio.gen) break;
+      wf.lastData = performance.now();
+      const c = new Uint8Array(buf.length + value.length); c.set(buf); c.set(value, buf.length); buf = c;
+      let off = 0;
+      while (buf.length - off >= 12) {
+        const dv = new DataView(buf.buffer, buf.byteOffset + off, 12);
+        const n = dv.getUint32(0, true), xb = dv.getUint32(4, true), z = dv.getUint32(8, true);
+        if (buf.length - off < 12 + n) break;
+        onFrame(xb, z, buf.subarray(off + 12, off + 12 + n)); off += 12 + n;
+      }
+      buf = buf.slice(off);
+    }
+  } catch (e) {}
+  if (gen === audio.gen && wf.ctrl === ctl) wfLost(gen, wf.stalled ? 'Stalled' : 'Dropped');
+}
+function onFrame(xb, z, data) {
+  ts.wfFrames.push({i: ts.total, xb, z, data: data.slice()});
+  wf.rows.push(data.slice()); if (wf.rows.length > 60) wf.rows.shift();
+  if (ts.live && !ts.paused) drawFrame(xb, z, data);
+}
+function drawFrame(xb, z, data) {
+  const mf = maxF(), span = mf / 2 ** z, start = xb * mf / (1024 * 2 ** 14);
+  const v = {start, span, zoom: z}, old = wf.view;
+  if (!old || Math.abs(old.start - start) > 1e-6 || old.zoom !== z) {
+    if (old) remap(old, v); else { WFG.fillStyle = '#000'; WFG.fillRect(0, 0, WFC.width, WFC.height); }
+    wf.view = v; wf.avg = null; drawScale(); drawOverlay(); updateZoomTxt();
+  }
+  const n = data.length, db = new Float32Array(n);
+  for (let i = 0; i < n; i++) db[i] = data[i] - 255;
+  // auto floor: low percentile, smoothed
+  const s = Array.from(db).sort((a, b) => a - b), p = s[Math.floor(n * 0.2)];
+  wf.floor = wf.floor * 0.9 + p * 0.1;
+  const lo = wf.floor + parseFloat($('#wfFloor').value) - 2, range = parseFloat($('#wfRange').value);
+  // scroll down 1 px and draw the new line at the top
+  WFG.drawImage(WFC, 0, 0, WFC.width, WFC.height - 1, 0, 1, WFC.width, WFC.height - 1);
+  const row = WFG.createImageData(WFC.width, 1), d = row.data;
+  for (let x = 0; x < WFC.width; x++) {
+    const v = db[Math.min(n - 1, Math.floor(x * n / WFC.width))];
+    const k = Math.max(0, Math.min(255, Math.round((v - lo) / range * 255))) * 3;
+    d[x * 4] = wf.lut[k]; d[x * 4 + 1] = wf.lut[k + 1]; d[x * 4 + 2] = wf.lut[k + 2]; d[x * 4 + 3] = 255;
+  }
+  WFG.putImageData(row, 0, 0);
+  if (!wf.avg || wf.avg.length !== n) wf.avg = db; else for (let i = 0; i < n; i++) wf.avg[i] = wf.avg[i] * 0.6 + db[i] * 0.4;
+  drawSpectrum(lo, range);
+}
+function remap(old, nv) {         // keep the history aligned when panning/zooming
+  const tg = tmp.getContext('2d'); tg.clearRect(0, 0, tmp.width, tmp.height); tg.drawImage(WFC, 0, 0);
+  WFG.fillStyle = '#000'; WFG.fillRect(0, 0, WFC.width, WFC.height);
+  const x = (old.start - nv.start) / nv.span * WFC.width, w = old.span / nv.span * WFC.width;
+  WFG.drawImage(tmp, 0, 0, tmp.width, tmp.height, x, 0, w, WFC.height);
+  $('#wf').style.transform = $('#spectrum').style.transform = '';
+}
+function fitCanvas(c) { const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } return d; }
+function drawSpectrum(lo, range) {
+  const c = $('#spectrum'), d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height;
+  g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H);
+  if (!wf.avg) return;
+  const top = lo + range + 10, bot = lo - 5, n = wf.avg.length;
+  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1;
+  for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(0, H * k / 4); g.lineTo(W, H * k / 4); g.stroke(); }
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, 'rgba(80,220,160,.55)'); grd.addColorStop(1, 'rgba(40,120,200,.05)');
+  g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x < W; x++) { const v = wf.avg[Math.min(n - 1, Math.floor(x * n / W))];
+    g.lineTo(x, H - Math.max(0, Math.min(1, (v - bot) / (top - bot))) * H); }
+  g.lineTo(W, H); g.closePath(); g.fillStyle = grd; g.fill();
+  g.strokeStyle = '#7ff0b8'; g.lineWidth = d; g.stroke();
+  g.fillStyle = '#7b8a96'; g.font = `${10 * d}px system-ui`; g.fillText(`${Math.round(top)} dBm`, 4 * d, 11 * d); g.fillText(`${Math.round(bot)}`, 4 * d, H - 3 * d);
+}
+function niceStep(span) { const raw = span / 9, p = 10 ** Math.floor(Math.log10(raw)); for (const m of [1, 2, 5, 10]) if (m * p >= raw) return m * p; }
+function drawScale() {
+  const c = $('#scale'), d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height, v = curView();
+  g.fillStyle = '#0c1116'; g.fillRect(0, 0, W, H);
+  const step = niceStep(v.span), minor = step / 5;
+  g.strokeStyle = '#4b5862'; g.fillStyle = '#b8c4ce'; g.font = `${10.5 * d}px ${getComputedStyle(document.body).getPropertyValue('--mono')}`; g.textAlign = 'center';
+  for (let f = Math.ceil(v.start / minor) * minor; f <= v.start + v.span; f += minor) {
+    const x = (f - v.start) / v.span * W, major = Math.abs(f / step - Math.round(f / step)) < 1e-6;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, major ? 7 * d : 3 * d); g.stroke();
+    if (major) g.fillText(step >= 1000 ? (f / 1000).toFixed(step >= 1000 ? 0 : 1) + ' MHz' : step >= 1 ? f.toFixed(0) : f.toFixed(step >= 0.1 ? 1 : 2), x, H - 4 * d);
+  }
+  drawBands();
+}
+function drawOverlay() {
+  const [lo, hi] = MODES[st.mode], W = $('#wfwrap').clientWidth;
+  const x0 = f2x(rxFreq() + lo / 1000) * W, x1 = f2x(rxFreq() + hi / 1000) * W, xc = f2x(st.freq) * W;
+  const pb = $('#pb'), ln = $('#pbLine'), show = !!st.rx;
+  pb.style.display = ln.style.display = show ? 'block' : 'none';
+  pb.style.left = Math.min(x0, x1) + 'px'; pb.style.width = Math.max(2, Math.abs(x1 - x0)) + 'px'; ln.style.left = xc + 'px';
+}
+function updateZoomTxt() { const v = curView(); $('#zoomTxt').textContent = v.span >= 1000 ? (v.span / 1000).toFixed(v.span >= 10000 ? 0 : 1) + ' MHz' : v.span.toFixed(v.span >= 100 ? 0 : 1) + ' kHz'; }
+async function wfSet(cf, zoom) {
+  zoom = Math.max(0, Math.min(14, zoom));
+  const span = maxF() / 2 ** zoom; cf = Math.max(span / 2, Math.min(maxF() - span / 2, cf));
+  wf.req = {cf, zoom};
+  if (!wf.live) { wf.view = null; drawScale(); drawOverlay(); updateZoomTxt(); return; }
+  try { await fetch('/api/radio/wf?sid=' + SID, {method: 'POST', body: JSON.stringify({cf, zoom})}); } catch (e) {}
+}
+function zoomBy(dz, atF) {
+  const v = curView(), z = v.zoom + dz; if (z < 0 || z > 14) return;
+  const f = atF ?? st.freq, frac = (f - v.start) / v.span, span = maxF() / 2 ** z;
+  wfSet(f - frac * span + span / 2, z);
+}
+function keepInView() {
+  const v = curView(); if (!st.rx) { wf.req.cf = st.freq; drawScale(); drawOverlay(); updateZoomTxt(); return; }
+  if (st.freq < v.start + v.span * 0.04 || st.freq > v.start + v.span * 0.96) wfSet(st.freq, v.zoom);
+}
+$('#zoomIn').onclick = () => zoomBy(1);
+$('#zoomOut').onclick = () => zoomBy(-1);
+$('#wfCenter').onclick = () => { if (audio.live && !wf.live) { rc.wfTries = 0; startWaterfall(audio.gen, {cf: st.freq, zoom: curView().zoom}); } else wfSet(st.freq, curView().zoom); };
+$('#collapse').onclick = () => { $('#radio').classList.toggle('collapsed'); $('#collapse').textContent = $('#radio').classList.contains('collapsed') ? '▸ waterfall' : '▾ waterfall'; setTimeout(() => map.invalidateSize(), 50); };
+// collapsed state keeps the button reachable
+$('#radio').addEventListener('click', e => { if (e.target.id === 'collapse') return; });
+// mouse: click = tune, drag = pan, wheel = zoom (shift+wheel = tune)
+{
+  const area = $('#wfwrap'); let drag = null;
+  const fracX = e => (e.clientX - area.getBoundingClientRect().left) / area.clientWidth;
+  area.addEventListener('mousedown', e => { if (e.target.closest('.wfctl,#collapse')) return; drag = {x: e.clientX, v: curView(), moved: false}; });
+  window.addEventListener('mousemove', e => {
+    const r = area.getBoundingClientRect(), h = $('#hoverF');
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && !e.target.closest('.wfctl')) {
+      h.style.display = 'block'; h.style.left = (e.clientX - r.left) + 'px'; h.textContent = x2f(fracX(e)).toFixed(2) + ' kHz';
+      if (e.target.id === 'bands') { const hit = bandHit(e.clientX - r.left); if (hit) h.textContent = hit.text; }
+    } else h.style.display = 'none';
+    if (!drag) return;
+    const dx = e.clientX - drag.x; if (Math.abs(dx) > 3) drag.moved = true;
+    if (drag.moved) { $('#wf').style.transform = $('#spectrum').style.transform = `translateX(${dx}px)`; }
+  });
+  window.addEventListener('mouseup', e => {
+    if (!drag) return; const d = drag; drag = null;
+    if (d.moved) { const df = -(e.clientX - d.x) / area.clientWidth * d.v.span; wfSet(d.v.start + d.v.span / 2 + df, d.v.zoom);
+      if (!wf.live) $('#wf').style.transform = $('#spectrum').style.transform = ''; }
+    else if (e.target.closest('#wfwrap') && !e.target.closest('.wfctl,#collapse')) {
+      const f = x2f(fracX(e)), sn = st.mode === 'cw' ? 0.01 : st.mode === 'usb' || st.mode === 'lsb' ? 0.1 : st.step;
+      const hit = e.target.id === 'bands' ? bandHit(e.clientX - area.getBoundingClientRect().left) : null;
+      if (hit && hit.khz != null) { if (hit.mode) setMode(hit.mode); setFreq(hit.khz, {noRecenter: true}); }
+      else setFreq(Math.round(f / sn) * sn, {noRecenter: true});
+    }
+  });
+  area.addEventListener('wheel', e => {
+    if (e.target.closest('.wfctl')) return; e.preventDefault();
+    if (e.shiftKey) { setFreq(st.freq + (e.deltaY < 0 ? 1 : -1) * st.step); return; }
+    zoomBy(e.deltaY < 0 ? 1 : -1, x2f(fracX(e)));
+  }, {passive: false});
+  window.addEventListener('resize', () => { drawScale(); drawOverlay(); });
+}
+
+// ================================================================ TDoA selection
+function toggleSel(r, on) {
+  const k = key(r); if (on === undefined) on = !selected.has(k);
+  if (on) { if (r.tdoa_ready) selected.set(k, r); } else selected.delete(k);
+  restyle(k); renderSel();
+}
+function renderSel() {
+  const ul = $('#sel'); ul.innerHTML = '';
+  for (const [k, r] of selected) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span title="${esc(k)}" style="cursor:pointer">${esc(r.name)}</span>`;
+    li.firstChild.onclick = () => map.panTo([r.lat, r.lon]);
+    const lb = document.createElement('button'); lb.textContent = '▶'; lb.title = 'Listen'; lb.onclick = () => listen(r);
+    const xb = document.createElement('button'); xb.textContent = '✕'; xb.title = 'Remove'; xb.onclick = () => toggleSel(r, false);
+    const sp = document.createElement('span'); sp.style.flex = 'none'; sp.append(lb, xb); li.append(sp); ul.appendChild(li);
+  }
+  $('#selCount').textContent = selected.size + ' selected';
+  $('#runBtn').disabled = selected.size < 3 || jobRunning;
+}
+$('#clearSel').onclick = () => { for (const r of [...selected.values()]) toggleSel(r, false); };
+function gc(a, b) { const R = 6371, t = Math.PI / 180, dl = (b.lat - a.lat) * t, dn = (b.lon - a.lon) * t;
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))); }
+function pickSpread(cands, n, first) {
+  const seen = new Set();
+  cands = cands.filter(r => { const s = r.lat.toFixed(1) + ',' + r.lon.toFixed(1); if (seen.has(s)) return false; seen.add(s); return true; });
+  const chosen = [first && cands.includes(first) ? first : cands[0]];
+  while (chosen.length < Math.min(n, cands.length)) { let best = null, bd = -1;
+    for (const r of cands) { const d = Math.min(...chosen.map(x => gc(x, r))); if (d > bd) { bd = d; best = r; } } chosen.push(best); }
+  return chosen;
+}
+function setSelection(list) { for (const r of [...selected.values()]) toggleSel(r, false); list.forEach(r => toggleSel(r, true)); }
+$('#autoPick').onclick = () => {
+  const bounds = map.getBounds(), n = parseInt($('#pickN').value), c = map.getCenter(), ctr = {lat: c.lat, lon: c.lng};
+  const cands = RX.filter(r => usable(r) && bounds.contains([r.lat, r.lon])).sort((a, b) => gc(a, ctr) - gc(b, ctr));
+  if (cands.length < 3) { status('Fewer than 3 TDoA-capable receivers in view on this frequency: zoom out', true); return; }
+  setSelection(pickSpread(cands, n));
+};
+
+// One-press locate. Centre: the receiver you're listening on (it hears the signal), else the map centre.
+// Take 8 receivers spread out within HF skywave range of it; the solver ignores the ones that don't hear it.
+$('#locate').onclick = async () => {
+  if (jobRunning) return;
+  // The server picks the receivers: a ring 400-2600 km around a known transmitter for this frequency
+  // (or around where you're listening / the map centre), test-listens to ~14, keeps the 6 that hear it.
+  const c = map.getCenter(), ctr = st.rx ? [st.rx.lat, st.rx.lon] : [c.lat, c.lng];
+  setSelection([]); clearLeftPane(); setSide(true);
+  startTdoa({freq: st.freq, center: ctr});
+};
+
+// ================================================================ TDoA run + result
+let jobRunning = false, curJob = null;
+function cancelJob(why) {            // tuning away stops a Locate: its result would be for the old frequency
+  if (!curJob || curJob.stopping) return;
+  curJob.stopping = true;
+  fetch(`/api/tdoa/${curJob.id}/cancel`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({why})}).catch(() => {});
+}
+function clearLeftPane() {        // a new Locate starts from a clean slate: no old result, log, banner or search
+  if (resultLayer) { map.removeLayer(resultLayer); resultLayer = null; }
+  $('#resBody').innerHTML = `<p class="hint" style="margin:0">Locating ${st.freq.toFixed(2)} kHz… the result will appear here.</p>`;
+  $('#result').style.display = ''; $('#pastRuns').selectedIndex = -1;
+  const why = $('#tdoaWhy'); why.style.display = 'none'; why.textContent = '';
+  $('#log').textContent = ''; $('#log').style.display = 'none';
+  $('#stSearch').value = ''; $('#stResults').innerHTML = ''; searchRes = [];
+  $('#fiSchedD').open = false;
+  const man = document.querySelector('details.manual:not(#fiSchedD)'); if (man) man.open = false;
+  $('aside').scrollTop = 0;
+}
+async function startTdoa(body) {
+  const res = await fetch('/api/tdoa', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await res.json(); if (!res.ok) { status(j.error, true); return; }
+  watchJob(j.id);
+}
+$('#runBtn').onclick = () => {
+  const body = {freq: st.freq, rx: [...selected.keys()], seconds: parseInt($('#secs').value), lp: parseFloat($('#lp').value), model: $('#model').value};
+  if ($('#within').checked) { const b = map.getBounds(), c = b.getCenter();
+    body.within = `${c.lat},${c.lng},${Math.round(gc({lat: c.lat, lon: c.lng}, {lat: b.getNorth(), lon: b.getEast()}))}`; }
+  startTdoa(body);
+};
+async function watchJob(id) {
+  let recT0 = null;
+  setSide(true);
+  jobRunning = true; renderSel(); $('#tdoaWhy').style.display = 'none';
+  const loc = $('#locate'); loc.disabled = true; loc.classList.add('busy');
+  const log = $('#log'); log.style.display = ''; log.textContent = ''; const btn = $('#runBtn');
+  while (true) {
+    let j; try { j = await (await fetch('/api/tdoa/' + id)).json(); } catch (e) { await sleep(1500); continue; }
+    if (!curJob && j.params && j.params.freq != null) curJob = {id, freq: +j.params.freq};
+    log.textContent = j.log.join('\n'); log.scrollTop = log.scrollHeight;
+    btn.firstChild.textContent = j.status === 'recording' ? `Recording… ${Math.round(j.elapsed)} s ` : j.status === 'solving' ? 'Solving… ' : 'Triangulate on ';
+    if (j.status === 'recording' && recT0 == null) recT0 = j.elapsed;
+    const recEl = recT0 == null ? 0 : j.elapsed - recT0, wmm = /waiting (\d+)/.exec(j.progress || '');
+    const secs = (j.params && j.params.seconds) || 30;
+    const pr = j.status === 'probing' ? 0.08 : j.status === 'waiting' ? 0.12 + 0.18 * (60 - (wmm ? +wmm[1] : 60)) / 60
+      : j.status === 'recording' ? 0.3 + Math.min(0.45, recEl / (secs + 8) * 0.45) : j.status === 'solving' ? 0.8 : 0.04;
+    loc.style.setProperty('--p', Math.round(pr * 100) + '%');
+    const pm = /(\d+)\/(\d+)/.exec(j.progress || '');
+    const wm = /waiting (\d+)/.exec(j.progress || '');
+    if (j.params && j.params.rx && j.params.rx.length && !selected.size) setSelection(j.params.rx.map(k => byKey.get(k)).filter(Boolean));
+    loc.textContent = j.status === 'probing' ? '◎ Finding receivers that hear it…'
+      : j.status === 'waiting' ? `◎ Got ${j.params.rx.length} receivers, starting in ${wm ? wm[1] : ''} s…`
+      : j.status === 'recording'
+      ? `◎ Recording: ${pm ? pm[1] + ' of ' + pm[2] : (j.params ? j.params.rx.length : '')} receivers… ${Math.round(recEl)} s`
+      : j.status === 'solving' ? (pm ? `◎ Comparing receivers ${pm[1]}/${pm[2]}…` : '◎ Working it out…') : '◎ Starting…';
+    if (j.status === 'solving' && pm) loc.style.setProperty('--p', Math.round(80 + 18 * pm[1] / pm[2]) + '%');
+    if (j.status === 'cancelled') {
+      btn.firstChild.textContent = 'Triangulate on '; jobRunning = false; curJob = null; renderSel();
+      loc.disabled = false; loc.classList.remove('busy'); loc.textContent = '◎ Locate'; loc.style.setProperty('--p', '0%');
+      const why = $('#tdoaWhy'); why.innerHTML = '<b>Locate stopped:</b> ' + esc(((j.log.slice(-1)[0]) || '').replace(/^stopped: /, '')) + '. Press ◎ Locate again to locate this frequency.';
+      why.style.display = ''; $('#resBody').innerHTML = '<p class="hint" style="margin:0">Locate stopped.</p>';
+      status('Locate stopped: you changed frequency'); return;
+    }
+    if (j.status === 'done' || j.status === 'failed') {
+      btn.firstChild.textContent = 'Triangulate on '; jobRunning = false; curJob = null; renderSel();
+      loc.disabled = false; loc.classList.remove('busy'); loc.textContent = '◎ Locate';
+      const why = $('#tdoaWhy');
+      if (j.status === 'done') { why.style.display = 'none'; showResult(j); loadRuns(id);
+        const b = j.result.best, ll = `${Math.abs(b.lat).toFixed(2)}° ${b.lat >= 0 ? 'N' : 'S'}, ${Math.abs(b.lon).toFixed(2)}° ${b.lon >= 0 ? 'E' : 'W'}`;
+        const kc = j.known_check || {}, n = kc.nearest;
+        if (kc.verdict === 'mismatch') status(`⚠ Probably not ${n.station}: the fix (${ll}) is ${n.dist_km.toLocaleString()} km from its transmitter. The receivers likely timed a different signal on this frequency`, true);
+        else if (b.cost > 10) status(`Rough guess only, near ${ll}: the receivers disagree, so this may be hundreds of km off`, true);
+        else if (kc.verdict === 'match') status(`Located near ${ll}: ${n.dist_km} km from ${n.station} (${n.site})`);
+        else status(`Located near ${ll}: see map`); }
+      else {
+        const deaf = j.log.find(l => l.includes('probably not hearing'));
+        const fails = j.log.filter(l => /^\s*FAIL\s/.test(l)).map(l => l.trim().split(/\s+/)[1]);
+        const last = [...j.log].reverse().find(l => l.trim()) || 'unknown error';
+        let h = '<b>Triangulation failed.</b> ' + esc(last.replace(/^\s+/, ''));
+        if (fails.length) h += '<br>No recording from: ' + esc(fails.join(', '));
+        if (deaf) h += '<br>' + esc(deaf.trim().replace(/^no common/, 'No common').replace(/rx_|_8073/g, '').replace(/_proxy_kiwisdr_com/g, ''));
+        why.innerHTML = h; why.style.display = '';
+        const noShared = j.log.some(l => l.startsWith('NO SHARED SIGNAL'));
+        if (!noShared && j.log.some(l => l.startsWith('NO CROSS-CHECK'))) why.innerHTML = '<b>Not verified, so no position shown.</b> A few receivers matched, '
+          + 'but not enough of them to cross-check each other, and an unchecked fix is often hundreds of km off. Try a stronger signal or another time of day.';
+        if (noShared) why.innerHTML = '<b>Nothing to line up.</b> The receivers picked up the carrier, but no modulation common to them stood out from the noise. '
+          + 'This happens with a bare or very weak carrier, or a frequency several stations share at once (10 MHz: WWV, WWVH, BPM…). Try a stronger station or another time of day.'
+          + (fails.length ? '<br>No recording from: ' + esc(fails.join(', ')) : '');
+        status(noShared ? 'Could not locate: no shared signal between receivers' : deaf || fails.length ? 'Could not locate: too few receivers heard it. Try again, or tune to a stronger signal.' : 'Could not locate this signal: see the left panel', true);
+      }
+      break;
+    }
+    await sleep(1200);
+  }
+}
+function knownHtml(kc) {
+  if (!kc || kc.verdict === 'error') return '';
+  if (kc.verdict === 'unlisted') return `<p class="hint" style="margin:6px 0">No transmitter with a known site is scheduled on this frequency at this time, so this fix can't be checked against the schedule.</p>`;
+  const n = kc.nearest, others = kc.stations.slice(1, 4).map(o => `${esc(o.station)} (${o.dist_km.toLocaleString()} km)`).join(', ');
+  const line = `${esc(n.station)}, ${esc(n.site)}${n.approx ? ' (site approximate)' : ''}: <b>${n.dist_km.toLocaleString()} km</b> from the fix`;
+  if (kc.verdict === 'match') return `<p style="margin:6px 0;color:#3fb950">✓ Matches the schedule: ${line}.${others ? ` <span class="hint">Also listed: ${others}.</span>` : ''}</p>`;
+  return `<div style="margin:8px 0;padding:8px 10px;border:1px solid #e5484d;border-radius:6px;background:rgba(229,72,77,.1)">
+    <b style="color:#e5484d">⚠ Doesn't match any scheduled transmitter</b><br>Nearest listed on this frequency: ${line}.
+    ${others ? `Others: ${others}.<br>` : ''}
+    The receivers probably timed a different, stronger signal: interference, a jammer, an unlisted station or a radar. Treat this position as <b>that</b> signal's, not the scheduled station's.</div>`;
+}
+function showResult(j) {
+  const R = j.result; if (!R) return;
+  if (resultLayer) map.removeLayer(resultLayer);
+  resultLayer = L.layerGroup().addTo(map);
+  const col = {0.01: '#fde725', 0.1: '#f98e09', 0.5: '#e5484d'};
+  if (j.contours) L.geoJSON(j.contours, {style: f => ({color: col[f.properties.level], weight: 1.5, fillOpacity: 0.12})}).addTo(resultLayer);
+  const pts = [];
+  R.receivers.forEach(r => { pts.push([r.lat, r.lon]); L.circleMarker([r.lat, r.lon], {radius: 9, color: '#f0a43a', weight: 2, fill: false}).bindTooltip(esc(r.name)).addTo(resultLayer); });
+  R.candidates.filter((c, i) => i === 0 || c.cost - R.best.cost < 10).forEach((c, i) => { pts.push([c.lat, c.lon]);
+    L.marker([c.lat, c.lon], {opacity: i ? 0.55 : 1}).bindPopup(`<b>${i ? 'Alternative' : 'Best estimate'}</b><br>${c.lat.toFixed(3)}, ${c.lon.toFixed(3)}<br>cost ${c.cost.toFixed(2)}`).addTo(resultLayer); });
+  const kc = j.known_check;
+  if (kc && kc.stations) kc.stations.forEach((o, i) => {
+    const bad = kc.verdict === 'mismatch';
+    L.circleMarker([o.lat, o.lon], {radius: 7, color: bad ? '#e5484d' : '#3fb950', weight: 2, fillOpacity: 0.5})
+      .bindTooltip(`${esc(o.station)} · ${esc(o.site)}${o.approx ? ' (approximate)' : ''} · ${o.dist_km} km from the fix`).addTo(resultLayer);
+    if (i === 0) { L.polyline([[R.best.lat, R.best.lon], [o.lat, o.lon]], {color: bad ? '#e5484d' : '#3fb950', weight: 2, dashArray: '6 6'}).addTo(resultLayer);
+      if (o.dist_km < 4000) pts.push([o.lat, o.lon]); }
+  });
+  map.fitBounds(pts, {padding: [40, 40], maxZoom: 7});
+  const b = R.best, amb = R.candidates.slice(1).filter(c => c.cost - b.cost < 4), used = R.pairs.filter(p => p.ok).length;
+  let h = `<div class="big">${b.lat.toFixed(3)}, ${b.lon.toFixed(3)}</div><div class="hint">model ${R.model} · ${used}/${R.pairs.length} pairs used · rms residual ${R.rms_residual_ms.toFixed(3)} ms · cost ${b.cost.toFixed(2)}</div>`;
+  if (amb.length) h += `<p style="color:var(--warn);margin:6px 0">Ambiguous: ${amb.map(c => c.lat.toFixed(2) + ', ' + c.lon.toFixed(2)).join('; ')} fits about as well. Add receivers, or tick "Only accept a solution inside the current map view".</p>`;
+  if (b.cost > 10) h += `<p style="color:var(--warn);margin:6px 0">Poor fit: some receivers may not hear the signal, or paths are mixed ground/sky wave.</p>`;
+  h += knownHtml(j.known_check);
+  h += '<table><tr><th>pair</th><th class="num">Δt ms</th><th class="num">ρ</th><th class="num">resid</th><th></th></tr>';
+  const nm = s => esc(s.replace(/^rx_/, '').replace(/_proxy_kiwisdr_com/, '').replace(/_\d+$/, '').slice(0, 12));
+  for (const p of R.pairs) h += `<tr><td>${nm(p.a)} – ${nm(p.b)}</td><td class="num">${(p.tdoa_s * 1e3).toFixed(3)}</td><td class="num">${p.rho.toFixed(2)}</td>
+      <td class="num">${p.resid_ms != null ? p.resid_ms.toFixed(2) : ''}</td><td class="${p.ok ? 'ok' : 'no'}">${p.ok ? '✓' : '✗'}</td></tr>`;
+  h += `</table><p class="hint" style="margin-top:8px"><a style="color:var(--accent2)" target="_blank" href="/runs/${esc(j.id)}/heatmap.png">heatmap</a> ·
+        <a style="color:var(--accent2)" target="_blank" href="/runs/${esc(j.id)}/map.html">standalone map</a> · <a href="#" id="clearRes" style="color:var(--muted)">clear from map</a></p>`;
+  $('#resBody').innerHTML = h; $('#result').style.display = '';
+  $('#clearRes').onclick = e => { e.preventDefault(); if (resultLayer) map.removeLayer(resultLayer); resultLayer = null; };
+}
+async function loadRuns(current) {
+  const r = await (await fetch('/api/tdoa')).json(), s = $('#pastRuns'); s.innerHTML = '';
+  for (const id of r.runs) { const o = document.createElement('option'); o.value = o.textContent = id; s.appendChild(o); }
+  if (current) s.value = current; if (r.runs.length) $('#result').style.display = '';
+  return r;
+}
+$('#pastRuns').onchange = async e => showResult(await (await fetch('/api/tdoa/' + e.target.value)).json());
+
+// ================================================================ what's on this frequency
+const SVC = {};       // service key -> {label, colour, who}
+let fiTimer = null, fiKey = '', fiData = null, siteLayer = L.layerGroup().addTo(map);
+function freqInfoSoon(force) { clearTimeout(fiTimer); fiTimer = setTimeout(() => loadFreqInfo(force), force ? 0 : 350); }
+setInterval(() => loadFreqInfo(true), 60000);          // schedules change on the hour and half hour
+async function loadFreqInfo(force) {
+  const f = st.freq, k = f.toFixed(2) + (st.rx ? key(st.rx) : '');
+  if (!force && k === fiKey) return; fiKey = k;
+  let q = '/api/freqinfo?f=' + f;
+  if (st.rx) q += `&lat=${st.rx.lat}&lon=${st.rx.lon}`;
+  let d; try { d = await (await fetch(q)).json(); } catch (e) { return; }
+  if (Math.abs(d.khz - st.freq) > 1e-6) return;          // tuned elsewhere meanwhile
+  fiData = d;
+  try { renderFreqInfo(d); } catch (e) { console.error(e); }
+  drawSites();                                              // the map always follows the frequency
+}
+function modeFor(m, khz) {          // radio mode to hear a listed channel
+  m = (m || '').toUpperCase();
+  if (m.includes('USB/LSB')) return khz < 10000 ? 'lsb' : 'usb';
+  if (m.startsWith('USB') || m.includes('DSC') || m.includes('NAVTEX')) return 'usb';
+  if (m.startsWith('LSB')) return 'lsb';
+  if (m.startsWith('CW')) return 'cw';
+  if (m.startsWith('AM')) return 'am';
+  return null;
+}
+const svcChip = (svc, label, c) => `<span class="svc" style="--c:${c}">${esc(label)}</span>`;
+const kmTxt = o => o.dist_km != null ? ` · ${o.dist_km.toLocaleString()} km ${compass(o.bearing)} of your receiver` : '';
+function compass(b) { return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((b % 360) + 360) % 360 / 45) % 8]; }
+function stnHtml(o, i, opts = {}) {
+  const s = o.site || {}, site = s.name ? esc(s.name) + (s.approx ? ' <span title="Only the country is known: shown at its centre">(approx.)</span>' : '') : (s.country_name ? esc(s.country_name) + ' (site unknown)' : 'site unknown');
+  const air = o.on_air ? '<span class="onair" title="On air now"></span>' : o.on_air === false ? '<span class="offair" title="Not on air now"></span>' : '';
+  return `<div class="stn" data-i="${i}" data-list="${opts.list || 'now'}">
+    <div>${air}<span class="nm">${esc(o.station)}</span> ${svcChip(o.service, o.service_label, o.colour)}
+      ${opts.freq ? `<button class="fbtn" data-f="${o.khz}" title="Tune here">${o.khz.toFixed(o.khz % 1 ? 1 : 0)}</button>` : ''}</div>
+    ${o.operator_note ? `<div class="gov">${esc(o.operator_note)}</div>` : ''}
+    <div class="sub">${esc(o.country || '')}${o.lang_name ? ' · ' + esc(o.lang_name) : ''}${o.target_name ? ' → ' + esc(o.target_name) : ''}</div>
+    <div class="sub">📡 ${site}${kmTxt(o)}</div>
+    <div class="sub">${esc(o.time)} ${o.days_text && o.days_text !== 'daily' ? '· ' + esc(o.days_text) : '· daily'}${o.df ? ` · ${o.df > 0 ? '+' : ''}${o.df} kHz` : ''}</div>
+  </div>`;
+}
+function renderFreqInfo(d) {
+  $('#fiUtc').textContent = d.utc + ' UTC'; $('#fiF').textContent = d.khz.toFixed(2);
+  $('#fiSeason').textContent = d.db.season ? 'season ' + d.db.season : 'loading';
+  // band allocation and service channels
+  let h = '';
+  for (const a of d.band.allocations) {
+    h += `<div class="bandbox" style="--c:${a.colour}"><b>${esc(a.name)}</b> ${svcChip(a.service, a.service_label, a.colour)}
+      ${a.lo != null ? `<span class="hint"> ${a.lo}–${a.hi} kHz</span>` : ''}
+      <div class="hint" style="margin-top:3px">${esc(a.who)}</div>${a.note ? `<div class="hint" style="color:#c9d4dc">${esc(a.note)}</div>` : ''}</div>`;
+  }
+  for (const c of d.band.channels) {
+    const m = modeFor(c.mode, c.khz), here = !c.df && (!m || m === st.mode);
+    h += `<div class="chan"><b>${c.khz} kHz</b> ${svcChip(c.service, c.service_label, c.colour)} <span class="hint">${esc(c.mode)}</span>
+      ${here ? '' : `<button class="fbtn" data-f="${c.khz}" ${m ? `data-m="${m}"` : ''} title="Tune here${m ? ' in ' + m.toUpperCase() : ''}">tune${m ? ' ' + m.toUpperCase() : ''}</button>`}
+      <div><b>${esc(c.operator)}</b></div><div class="hint">${esc(c.note)}</div></div>`;
+  }
+  const rs = d.band.radars || [], spec = rs.filter(r => r.hi - r.lo < 1000), gen = rs.filter(r => r.hi - r.lo >= 1000);
+  for (const r of spec) h += `<div class="bandbox" style="--c:#ff6b9a"><b>${esc(r.name)}</b> ${svcChip('radar', 'Radar', '#ff6b9a')}
+      <span class="hint"> ${r.lo}–${r.hi} kHz</span><div class="hint" style="margin-top:3px">${esc(r.note)}</div></div>`;
+  if (gen.length) h += `<details class="manual" style="margin:4px 0 6px"><summary>Radars that may show up here (${gen.length})</summary>` +
+    gen.map(r => `<div class="chan" style="border-color:#5a3346"><b style="color:#ff9cbc">${esc(r.name)}</b> <span class="hint">${r.lo / 1000}–${r.hi / 1000} MHz</span><div class="hint">${esc(r.note)}</div></div>`).join('') + '</details>';
+  if (d.band.allocations.every(a => a.service === 'fixed') && d.on_now.some(o => o.service === 'broadcast'))
+    h += `<p class="hint" style="margin:0 0 6px;color:#f0c674">Out-of-band broadcasting: this frequency isn't in a broadcasting band, but the schedule lists broadcasters here. Common on shortwave; it's licensed nationally.</p>`;
+  $('#fiBand').innerHTML = h;
+  // on air now
+  h = `<div class="subhead">On air now on ${d.khz.toFixed(d.khz % 1 ? 2 : 0)} kHz (${d.on_now.length})</div>`;
+  if (!d.db.loaded) h += '<p class="hint">Station schedule still loading…</p>';
+  else if (!d.on_now.length) h += `<p class="hint" style="margin:0">Nothing scheduled here right now. ${d.schedule.length ? 'See the full schedule below for other times.' : 'No broadcaster lists this frequency: it may be a utility, military, amateur or unlisted signal.'}</p>`;
+  h += d.on_now.map((o, i) => stnHtml(o, i)).join('');
+  $('#fiNow').innerHTML = h;
+  // nearby
+  $('#fiNear').innerHTML = d.nearby.length ? `<div class="subhead">Also on air within ±2.5 kHz</div>` + d.nearby.slice(0, 8).map((o, i) => stnHtml(o, i, {list: 'near', freq: true})).join('') : '';
+  // full schedule
+  const rows = d.schedule.map(o => `<tr class="${o.on_air ? 'now' : ''}"><td>${o.on_air ? '<span class="onair"></span>' : ''}${esc(o.time.replace(' UTC', ''))}</td>
+    <td>${esc(o.station)}${o.days_text && o.days_text !== 'daily' ? ` <span class="hint">(${esc(o.days_text)})</span>` : ''}</td><td>${esc(o.lang_name || '')}</td><td>${esc((o.site && o.site.name) || o.country || '')}</td></tr>`).join('');
+  $('#fiSched').innerHTML = rows ? `<table><tr><th>UTC</th><th>station</th><th>language</th><th>site</th></tr>${rows}</table>` : '<p class="hint">No scheduled broadcasts on this exact frequency this season.</p>';
+  $('#fiSchedD').style.display = d.schedule.length ? '' : 'none';
+}
+function drawSites() {
+  siteLayer.clearLayers();
+  if (!fiData || !$('#fiMap').checked) return;
+  const seen = new Set();
+  for (const o of fiData.on_now) {
+    const s = o.site; if (!s || s.lat == null) continue;
+    const k = s.lat.toFixed(2) + s.lon.toFixed(2); if (seen.has(k)) continue; seen.add(k);
+    const icon = L.divIcon({className: '', html: `<div class="tower" style="color:${o.colour}">▲</div>`, iconSize: [16, 16], iconAnchor: [8, 12]});
+    // line from the receiver you're listening on (or your location); the marker sits at the line's end,
+    // so both are on the same copy of the world
+    const from = st.rx || (youMarker && {lat: youMarker.getLatLng().lat, lon: youMarker.getLatLng().lng});
+    const path = from ? gcPath(from, s) : null, end = path ? path[path.length - 1] : [s.lat, s.lon];
+    const m = L.marker(end, {icon, zIndexOffset: 500}).addTo(siteLayer);
+    m.bindTooltip(`${esc(o.station)} · ${esc(s.name)}${s.approx ? ' (approx.)' : ''}`, {direction: 'top', offset: [0, -10]});
+    m.bindPopup(`<b>${esc(o.station)}</b><br>${svcChip(o.service, o.service_label, o.colour)}<br>
+      <span class="hint">Transmitter site: ${esc(s.name)}${s.approx ? ' (only the country is known; marker at its centre)' : ''}<br>${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}</span>
+      ${o.operator_note ? `<br><span style="color:#ffd166">${esc(o.operator_note)}</span>` : ''}
+      <br><span class="hint">${esc(o.lang_name || '')}${o.target_name ? ' → ' + esc(o.target_name) : ''} · ${esc(o.time)}</span>`);
+    if (path) L.polyline(path, {color: o.colour, weight: 1.5, opacity: 0.7, dashArray: '4 6', interactive: false}).addTo(siteLayer);
+  }
+}
+function gcPath(a, b) {        // great-circle path, so long lines look right on the map
+  const t = Math.PI / 180, p1 = [a.lat * t, a.lon * t], p2 = [b.lat * t, b.lon * t];
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((p2[0] - p1[0]) / 2) ** 2 + Math.cos(p1[0]) * Math.cos(p2[0]) * Math.sin((p2[1] - p1[1]) / 2) ** 2));
+  if (d < 1e-6) return [[a.lat, a.lon], [b.lat, b.lon]];
+  const out = []; let prevLon = null;
+  for (let i = 0; i <= 64; i++) { const f = i / 64, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1[0]) * Math.cos(p1[1]) + B * Math.cos(p2[0]) * Math.cos(p2[1]), y = A * Math.cos(p1[0]) * Math.sin(p1[1]) + B * Math.cos(p2[0]) * Math.sin(p2[1]), z = A * Math.sin(p1[0]) + B * Math.sin(p2[0]);
+    let lon = Math.atan2(y, x) / t; const lat = Math.atan2(z, Math.hypot(x, y)) / t;
+    if (prevLon != null) while (lon - prevLon > 180) lon -= 360; if (prevLon != null) while (prevLon - lon > 180) lon += 360;
+    prevLon = lon; out.push([lat, lon]); }
+  return out;
+}
+$('#fiMap').onchange = drawSites;
+// click a station card: show its site; click a frequency button: tune
+$('aside').addEventListener('click', e => {
+  const fb = e.target.closest('.fbtn'); if (fb) { e.stopPropagation(); if (fb.dataset.m) setMode(fb.dataset.m); setFreq(parseFloat(fb.dataset.f)); return; }
+  const c = e.target.closest('.stn'); if (!c) return;
+  const list = c.dataset.list, o = list === 'search' ? searchRes[+c.dataset.i] : list === 'near' ? fiData.nearby[+c.dataset.i] : fiData.on_now[+c.dataset.i];
+  if (!o) return;
+  if (list === 'search') setFreq(o.khz);
+  if (o.site && o.site.lat != null) map.flyTo([o.site.lat, o.site.lon], Math.max(map.getZoom(), 5), {duration: 0.8});
+});
+// station search
+let searchRes = [], searchTimer = null;
+$('#stSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 300); });
+async function doSearch() {
+  const q = $('#stSearch').value.trim();
+  if (q.length < 2) { $('#stResults').innerHTML = ''; searchRes = []; return; }
+  const r = await (await fetch('/api/stations/search?q=' + encodeURIComponent(q))).json();
+  if ($('#stSearch').value.trim() !== q) return;
+  // group: one card per station+frequency, on-air first
+  const seen = new Set(); searchRes = [];
+  for (const o of r.results) { const k = o.station + '|' + o.khz; if (seen.has(k)) continue; seen.add(k); searchRes.push(o); }
+  const nOn = searchRes.filter(o => o.on_air).length;
+  $('#stResults').innerHTML = searchRes.length ? `<p class="hint" style="margin:0 0 4px">${searchRes.length} frequencies, ${nOn} on air now. Click one to tune to it.</p>` +
+    searchRes.slice(0, 60).map((o, i) => stnHtml(o, i, {list: 'search', freq: true})).join('') : '<p class="hint">No matches.</p>';
+}
+
+// ---------------- band strip under the waterfall scale
+let bm = {key: '', data: null, hits: []}, bmTimer = null;
+function drawBands() {
+  const v = curView(), k = Math.round(v.start) + ':' + Math.round(v.span);
+  if (k !== bm.key) { clearTimeout(bmTimer); bmTimer = setTimeout(() => loadBandmap(v, k), 150); }
+  paintBands();
+}
+async function loadBandmap(v, k) {
+  try { const d = await (await fetch(`/api/bandmap?lo=${Math.max(0, v.start)}&hi=${v.start + v.span}`)).json();
+    if (d.error) return; bm = {key: k, data: d, hits: []}; Object.assign(SVC, d.services); paintBands(); } catch (e) {}
+}
+function paintBands() {
+  const c = $('#bands'), d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height, v = curView();
+  g.fillStyle = '#090d11'; g.fillRect(0, 0, W, H); bm.hits = [];
+  if (!bm.data) { paintBookmarks(); return; }
+  const X = f => (f - v.start) / v.span * W;
+  g.font = `${10 * d}px system-ui`; g.textBaseline = 'middle';
+  // allocation segments: coloured bar along the top, name in it when there's room
+  for (const a of bm.data.allocations) {
+    const x0 = Math.max(0, X(a.lo)), x1 = Math.min(W, X(a.hi)); if (x1 - x0 < 1) continue;
+    g.globalAlpha = 0.85; g.fillStyle = a.colour; g.fillRect(x0, 0, x1 - x0, 4 * d); g.globalAlpha = 1;
+    bm.hits.push({x0: x0 / d, x1: x1 / d, text: `${a.name} (${a.service_label})`, khz: null, prio: 0});
+    const label = a.name.replace(' broadcasting band', ' BC').replace(' amateur band', ' ham').replace('Aeronautical mobile', 'Aero').replace('Maritime mobile', 'Maritime');
+    const tw = g.measureText(label).width;
+    const stationsShown = bm.data.stations.length > 0;
+    if (!stationsShown && x1 - x0 > tw + 8 * d) { g.fillStyle = a.colour; g.fillText(label, x0 + 4 * d, 17 * d); }
+  }
+  // ocean-current radar bands: pink bar under the allocation bar
+  for (const r of bm.data.radars || []) {
+    const x0 = Math.max(0, X(r.lo)), x1 = Math.min(W, X(r.hi)); if (x1 - x0 < 1) continue;
+    g.fillStyle = '#ff6b9a'; g.fillRect(x0, 4 * d, Math.max(2 * d, x1 - x0), 2 * d);
+    bm.hits.push({x0: x0 / d, x1: Math.max(x0 + 2 * d, x1) / d, text: `${r.name} · ${r.lo}–${r.hi} kHz`, khz: null, prio: 0});
+  }
+  // service channels: diamonds
+  for (const ch of bm.data.channels) {
+    const x = X(ch.khz); if (x < 0 || x > W) continue;
+    g.fillStyle = ch.colour; g.beginPath(); g.moveTo(x, 5 * d); g.lineTo(x + 4 * d, 9 * d); g.lineTo(x, 13 * d); g.lineTo(x - 4 * d, 9 * d); g.fill();
+    bm.hits.push({x0: x / d - 5, x1: x / d + 5, text: `${ch.khz} kHz · ${ch.operator} (${ch.mode})`, khz: ch.khz, mode: modeFor(ch.mode, ch.khz), prio: 2});
+  }
+  // stations on air: ticks; names where they fit (span up to 2.5 MHz)
+  let lastEnd = -1e9;
+  const sts = bm.data.stations;
+  for (const o of sts) {
+    const x = X(o.khz); if (x < 0 || x > W) continue;
+    const col = (SVC[o.service] || {}).colour || '#4cc38a';
+    g.fillStyle = col; g.globalAlpha = o.on_air ? 1 : 0.45; g.fillRect(x - 0.5 * d, 5 * d, 1.5 * d, 7 * d); g.globalAlpha = 1;
+    const more = o.n > 1 ? ` +${o.n - 1}` : '';
+    bm.hits.push({x0: x / d - 4, x1: x / d + 4, text: `${o.khz} kHz · ${o.station}${more}${o.lang ? ' · ' + o.lang : ''}`, khz: o.khz, prio: 1});
+    const name = o.station.length > 22 ? o.station.slice(0, 21) + '…' : o.station, tw = g.measureText(name).width;
+    if (x - 2 * d > lastEnd + 6 * d && v.span <= 1200) {
+      g.fillStyle = col; g.fillRect(x - 0.5 * d, 12 * d, 1 * d, 4 * d);
+      g.fillStyle = '#d6dee5'; g.fillText(name, x - 2 * d, 22 * d); lastEnd = x - 2 * d + tw; }
+  }
+  paintBookmarks();
+}
+function paintBookmarks() {
+  const c = $('#bands'), g = c.getContext('2d'), W = c.width, d = W / c.clientWidth || 1, v = curView();
+  g.font = `${11 * d}px system-ui`; g.textBaseline = 'middle';
+  for (const b of (typeof bms === 'function' ? bms() : [])) {
+    const x = (b.f - v.start) / v.span * W; if (x < 0 || x > W) continue;
+    g.fillStyle = '#ffd166'; g.fillText('★', x - 4 * d, 24 * d);
+    bm.hits.push({x0: x / d - 6, x1: x / d + 6, text: `★ ${b.f.toFixed(2)} kHz ${b.mode.toUpperCase()}${b.label ? ' · ' + b.label : ''}`, khz: b.f, mode: b.mode, prio: 3});
+  }
+}
+function bandHit(px) {             // nearest station/channel under the pointer, else the band
+  let best = null, bd = 1e9;
+  for (const h of bm.hits) {
+    if (h.khz != null) { const dx = Math.abs((h.x0 + h.x1) / 2 - px); if (dx <= 7 && (dx < bd || (dx === bd && h.prio > best.prio))) { best = h; bd = dx; } }
+  }
+  return best || bm.hits.filter(h => h.khz == null && px >= h.x0 && px <= h.x1).sort((a, b) => (a.x1 - a.x0) - (b.x1 - b.x0))[0] || null;
+}
+
+// ================================================================ sun & propagation layers
+function sunPos(d = new Date()) {         // subsolar point (deg), low-precision solar ephemeris (~0.1 deg)
+  const n = d.getTime() / 86400000 + 2440587.5 - 2451545.0, r = Math.PI / 180;
+  const L = (280.460 + 0.9856474 * n) % 360, g = (357.528 + 0.9856003 * n) % 360 * r;
+  const lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * r, eps = (23.439 - 0.0000004 * n) * r;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24;
+  let lon = (ra / r / 15 - gmst) * 15; lon = ((lon + 540) % 360) - 180;
+  return {lat: dec / r, lon};
+}
+function sunElev(lat, lon, s) {
+  const r = Math.PI / 180;
+  return Math.asin(Math.sin(lat * r) * Math.sin(s.lat * r) + Math.cos(lat * r) * Math.cos(s.lat * r) * Math.cos((lon - s.lon) * r)) / r;
+}
+// day/night and greyline are drawn per pixel block, so they're exact in the map's projection
+function shadeLayer(paint) {
+  const Lyr = L.GridLayer.extend({ createTile(c) {
+    const t = document.createElement('canvas'), sz = this.getTileSize(); t.width = sz.x; t.height = sz.y;
+    const g = t.getContext('2d'), s = sunPos(), B = 4;
+    for (let y = 0; y < sz.y; y += B) for (let x = 0; x < sz.x; x += B) {
+      const ll = map.unproject([c.x * sz.x + x + B / 2, c.y * sz.y + y + B / 2], c.z), col = paint(sunElev(ll.lat, ll.lng, s));
+      if (col) { g.fillStyle = col; g.fillRect(x, y, B, B); }
+    }
+    return t; } });
+  return new Lyr({opacity: 1, zIndex: 250, updateWhenZooming: false});
+}
+const nightLayer = shadeLayer(h => h >= 0 ? `rgba(255,214,120,${Math.min(0.13, 0.05 + h / 300).toFixed(3)})`
+                                          : `rgba(0,3,18,${Math.min(0.62, 0.22 + (-h / 18) * 0.4).toFixed(3)})`);
+const greyLayer = shadeLayer(h => h < 3 && h > -8 ? `rgba(255,190,90,${(0.26 * (1 - Math.abs(h + 2.5) / 5.5)).toFixed(3)})` : null);
+const sunMarker = L.marker([0, 0], {icon: L.divIcon({className: '', html: '<div class="sunicon">☀</div>', iconSize: [24, 24], iconAnchor: [12, 12]}), interactive: true, zIndexOffset: 900});
+const sunGroup = L.layerGroup([nightLayer, sunMarker]);
+function updateSun() {
+  const s = sunPos(); sunMarker.setLatLng([s.lat, s.lon]);
+  sunMarker.bindTooltip(`Sun overhead: ${s.lat.toFixed(1)}°, ${s.lon.toFixed(1)}° · ${new Date().toISOString().slice(11, 16)} UTC<br>Shaded = night (darker = sun further below the horizon)`);
+  if (map.hasLayer(nightLayer)) nightLayer.redraw(); if (map.hasLayer(greyLayer)) greyLayer.redraw();
+}
+setInterval(updateSun, 120000);
+
+const canvasR = L.canvas({padding: 0.2});
+const mufColour = v => v < 7 ? '#5b6ee1' : v < 10 ? '#3b9eff' : v < 14 ? '#22c1c3' : v < 18 ? '#4cc38a' : v < 21 ? '#a6e22e' : v < 25 ? '#ffd166' : v < 28 ? '#f8961e' : '#ff5d5d';
+function contourLayer(kind, label) {
+  const grp = L.layerGroup(); grp._load = async () => {
+    const d = await (await fetch('/api/prop/' + kind)).json(); grp.clearLayers();
+    if (d.error) { propNote(label + ': ' + d.error, true); return; }
+    for (const ln of d.lines) {
+      const pl = L.polyline(ln.pts, {color: mufColour(ln.mhz), weight: 2.2, opacity: 0.9, renderer: canvasR}).addTo(grp);
+      if (ln.pts.length > 12) L.tooltip({permanent: true, direction: 'center', className: 'mufl'}).setLatLng(ln.pts[Math.floor(ln.pts.length / 2)]).setContent(ln.mhz + '').addTo(grp);
+    }
+    for (const st_ of d.stations) L.circleMarker([st_.lat, st_.lon], {radius: 5, color: '#000', weight: 1, fillColor: mufColour(st_.value), fillOpacity: 1, renderer: canvasR})
+      .bindTooltip(`<b>${esc(st_.name)}</b> ionosonde<br>MUF(3000 km) ${st_.mufd ?? '—'} MHz · foF2 ${st_.fof2 ?? '—'} MHz<br><span class="hint">${st_.age_min} min ago · confidence ${st_.conf ?? '—'}%</span>`).addTo(grp);
+    propNote(`${label}: contours in MHz from ${d.stations.length} ionosondes (${esc(d.source)}).` + (kind === 'muf' ? ' Bands below the MUF can reach ~3000 km from that area.' : ''));
+  }; return grp;
+}
+const mufLayer = contourLayer('muf', 'MUF'), fof2Layer = contourLayer('fof2', 'foF2');
+const auroraLayer = L.layerGroup(); auroraLayer._load = async () => {
+  const d = await (await fetch('/api/prop/aurora')).json(); auroraLayer.clearLayers();
+  if (d.error) { propNote('Aurora: ' + d.error, true); return; }
+  for (const [lat, lon, v] of d.points) L.rectangle([[lat - 0.5, lon - 0.5], [lat + 0.5, lon + 0.5]], {stroke: false, fillColor: v > 50 ? '#ff4d6d' : v > 20 ? '#ffd166' : '#39ff88', fillOpacity: Math.min(0.75, 0.15 + v / 100), renderer: canvasR, interactive: false}).addTo(auroraLayer);
+  propNote(`Aurora oval (${esc(d.source)}, forecast for ${esc((d.forecast || '').slice(11, 16))} UTC). HF paths crossing it suffer absorption and flutter.`);
+};
+const drapLayer = L.layerGroup(); drapLayer._load = async () => {
+  const d = await (await fetch('/api/prop/drap')).json(); drapLayer.clearLayers();
+  if (d.error) { propNote('D-RAP: ' + d.error, true); return; }
+  for (const [lat, lon, v] of d.cells) L.rectangle([[lat - 1, lon - 2], [lat + 1, lon + 2]], {stroke: false, fillColor: v > 15 ? '#ff2d55' : v > 8 ? '#ff9f0a' : '#ffd60a', fillOpacity: 0.45, renderer: canvasR})
+    .bindTooltip(`Absorption up to ${v} MHz`).addTo(drapLayer);
+  propNote(d.cells.length ? `D-layer absorption (${esc(d.source)}): coloured where frequencies up to the shown MHz lose ≥1 dB. ${esc(d.xray || '')}.`
+                          : `D-layer absorption: none significant right now (${esc(d.xray || 'quiet')}, ${esc(d.proton || '')}). Solar flares and proton events light this up.`);
+};
+const wsprLayer = L.layerGroup(); let wsprBand = null;
+wsprLayer._load = async () => {
+  const d = await (await fetch('/api/prop/wspr?f=' + st.freq)).json(); wsprLayer.clearLayers();
+  if (d.error) { propNote('WSPR: ' + d.error, true); return; }
+  wsprBand = d.band;
+  for (const [tla, tlo, rla, rlo, snr, km, tx, rx, t] of d.spots) {
+    const c = snr > 0 ? '#ff5d5d' : snr > -10 ? '#ffd166' : snr > -20 ? '#4cc38a' : '#3b9eff';
+    L.polyline(gcPath({lat: tla, lon: tlo}, {lat: rla, lon: rlo}), {color: c, weight: 1, opacity: 0.45, renderer: canvasR, interactive: false}).addTo(wsprLayer);
+  }
+  const ends = new Map();
+  for (const [tla, tlo, rla, rlo, snr, km, tx, rx, t] of d.spots) { ends.set(tx, [tla, tlo, 'tx']); if (!ends.has(rx)) ends.set(rx, [rla, rlo, 'rx']); }
+  for (const [call, [la, lo, kind]] of ends) L.circleMarker([la, lo], {radius: 2.5, stroke: false, fillColor: kind === 'tx' ? '#ff9f43' : '#7fd1ff', fillOpacity: 0.9, renderer: canvasR}).bindTooltip(call + (kind === 'tx' ? ' (transmitting)' : ' (receiving)')).addTo(wsprLayer);
+  propNote(`WSPR on ${d.band_name}${d.inside ? '' : ' (nearest amateur band to ' + st.freq.toFixed(0) + ' kHz)'}: ${d.spots.length} paths heard in the last ${d.minutes} min. Colour = SNR: red > 0 dB, yellow > −10, green > −20, blue weaker.`);
+};
+const MODE_COL = {FT8: '#4cc38a', FT4: '#22c1c3', CW: '#ffd166', WSPR: '#3b9eff', JS8: '#c084fc', PSK31: '#ff9f43', VARAC: '#ff6b9a'};
+const pskLayer = L.layerGroup(); let pskBand = null, pskRetry = null, pskWant = null;
+pskLayer._load = async () => {
+  clearTimeout(pskRetry); pskWant = wsprBandFor(st.freq);
+  const d = await (await fetch('/api/prop/psk?f=' + st.freq)).json(); 
+  if (d.error) { propNote('PSK Reporter: ' + d.error, true); return; }
+  if (d.wait_s && !d.reports.length) {          // PSK Reporter allows one query per 5 minutes: come back then
+    const still = pskLayer.getLayers().length && pskBand !== d.band ? ` Still showing the band you had before until then.` : '';
+    propNote(`PSK Reporter: ${d.band_name} will load in ${Math.ceil(d.wait_s / 60)} min (PSK Reporter asks for at most one query every 5 minutes).${still}`);
+    pskRetry = setTimeout(() => map.hasLayer(pskLayer) && pskLayer._load(), (d.wait_s + 3) * 1000); return;
+  }
+  pskLayer.clearLayers(); pskBand = d.band;
+  for (const [sla, slo, rla, rlo, snr, mode] of d.reports)
+    L.polyline(gcPath({lat: sla, lon: slo}, {lat: rla, lon: rlo}), {color: MODE_COL[mode] || '#9aa7b2', weight: 1, opacity: 0.4, renderer: canvasR, interactive: false}).addTo(pskLayer);
+  const ends = new Map();
+  for (const [sla, slo, rla, rlo, snr, mode, sc, rc_, kf, age] of d.reports) {
+    if (!ends.has(sc)) ends.set(sc, [sla, slo, `<b>${esc(sc)}</b> transmitting ${esc(mode)} on ${kf} kHz`]);
+    const e = ends.get(rc_); const line = `heard ${esc(sc)} at ${snr ?? '?'} dB`;
+    if (!e) ends.set(rc_, [rla, rlo, `<b>${esc(rc_)}</b> receiving<br>${line}`, 1]); else if (e[3] && e[3] < 6) { e[2] += '<br>' + line; e[3]++; }
+  }
+  for (const [call, [la, lo, tip, rx]] of ends) L.circleMarker([la, lo], {radius: 2.5, stroke: false, fillColor: rx ? '#7fd1ff' : '#ff9f43', fillOpacity: 0.9, renderer: canvasR}).bindTooltip(tip).addTo(pskLayer);
+  const modes = Object.entries(d.modes).slice(0, 6).map(([m, n]) => `<span style="color:${MODE_COL[m] || '#9aa7b2'}">${esc(m)}</span> ${n}`).join(' · ');
+  propNote(`PSK Reporter on ${d.band_name}${d.inside ? '' : ' (nearest amateur band)'}: ${d.reports.length} paths in the last ${d.minutes} min${d.age_s > 60 ? `, fetched ${Math.round(d.age_s / 60)} min ago` : ''}. ${modes}. Line colour = mode.`);
+  if (d.wait_s) pskRetry = setTimeout(() => map.hasLayer(pskLayer) && pskLayer._load(), (d.wait_s + 3) * 1000);
+};
+const PROP = {'☀ Sun & night': sunGroup, 'Greyline (twilight)': greyLayer, 'MUF map (KC2G)': mufLayer, 'foF2 map (KC2G)': fof2Layer,
+              'Aurora oval (NOAA)': auroraLayer, 'D-layer absorption (NOAA)': drapLayer, 'WSPR paths on this band': wsprLayer,
+              'PSK Reporter on this band': pskLayer};
+const layersCtl = L.control.layers(null, PROP, {collapsed: true, position: 'topright'}).addTo(map);
+const propBox = L.control({position: 'topright'});
+propBox.onAdd = () => { const d = L.DomUtil.create('div'); d.id = 'spacewx'; d.innerHTML = 'space weather…'; L.DomEvent.disableClickPropagation(d); return d; };
+propBox.addTo(map);
+let propNoteTimer = null;
+function propNote(msg, err) { const el = $('#spacewx'); el.dataset.note = msg; renderSpaceWx(); }
+let swx = null;
+function renderSpaceWx() {
+  const el = $('#spacewx'); if (!el) return;
+  let h = swx ? `SFI <b>${swx.sfi ?? '?'}</b> · Kp <b>${swx.kp != null ? swx.kp.toFixed(1) : '?'}</b>${swx.xray && !/Normal/i.test(swx.xray) ? ` · <span style="color:#ff9a9d">${esc(swx.xray)}</span>` : ''}` : 'space weather…';
+  if (el.dataset.note) h += `<div class="lyr-note" style="margin:3px 0 0">${el.dataset.note}</div>`;
+  el.innerHTML = h;
+  el.title = swx ? `Solar flux index (10.7 cm) ${swx.sfi}: higher = higher MUF, upper bands open.\nPlanetary Kp ${swx.kp}: 0-2 quiet, 4+ disturbed (worse HF, aurora).\nX-ray: ${swx.xray || '?'} · Protons: ${swx.proton || '?'}\nSource: NOAA SWPC` : '';
+}
+async function loadSpaceWx() { try { swx = await (await fetch('/api/prop/spacewx')).json(); renderSpaceWx(); } catch (e) {} }
+loadSpaceWx(); setInterval(loadSpaceWx, 15 * 60000);
+// load on show, refresh while shown, remember choice
+const shown = new Set(JSON.parse(localStorage.getItem('propLayers') || '[]'));
+map.on('overlayadd', e => { shown.add(e.name); localStorage.setItem('propLayers', JSON.stringify([...shown]));
+  if (e.layer === sunGroup || e.layer === greyLayer) updateSun(); if (e.layer._load) e.layer._load(); });
+map.on('overlayremove', e => { shown.delete(e.name); localStorage.setItem('propLayers', JSON.stringify([...shown]));
+  if (![...shown].length) { $('#spacewx').dataset.note = ''; renderSpaceWx(); } });
+setInterval(() => { for (const l of [mufLayer, fof2Layer, auroraLayer, drapLayer, wsprLayer, pskLayer]) if (map.hasLayer(l)) l._load(); }, 10 * 60000);
+// the WSPR layer follows the band you tune to
+let wsprTimer = null;
+const WSPR_BANDS = [[-1, 135.7, 137.8], [0, 472, 479], [1, 1800, 2000], [3, 3500, 4000], [5, 5250, 5450], [7, 7000, 7300], [10, 10100, 10150],
+                    [14, 14000, 14350], [18, 18068, 18168], [21, 21000, 21450], [24, 24890, 24990], [28, 28000, 29700]];
+const wsprBandFor = f => WSPR_BANDS.reduce((b, x) => { const d = f >= x[1] && f <= x[2] ? 0 : Math.min(Math.abs(f - x[1]), Math.abs(f - x[2])); return d < b[1] ? [x[0], d] : b; }, [null, 1e9])[0];
+function wsprFollow() { pskFollow(); if (!map.hasLayer(wsprLayer)) return; clearTimeout(wsprTimer);
+  wsprTimer = setTimeout(() => { if (wsprBandFor(st.freq) !== wsprBand) wsprLayer._load(); }, 800); }
+function pskFollow() { if (!map.hasLayer(pskLayer)) return; clearTimeout(pskTimer);
+  pskTimer = setTimeout(() => { const b = wsprBandFor(st.freq); if (b !== pskWant) pskLayer._load(); }, 1500); }
+let pskTimer = null;
+for (const [name, l] of Object.entries(PROP)) if (shown.has(name)) map.addLayer(l);
+updateSun();
+
+// ================================================================ start nearest receiver from the browser's location
+$('#autoNearest').checked = localStorage.getItem('autoNearest') !== '0';
+$('#autoNearest').onchange = e => localStorage.setItem('autoNearest', e.target.checked ? '1' : '0');
+var youMarker = null;
+function autoMsg(t) { const m = $('#autoMsg'); m.style.display = t ? '' : 'none'; m.textContent = t || ''; if (t && !boot.done) $('#bootMsg').textContent = t.replace(/\s*\(.*?\)/g, '').replace(/ \| [^,]*/, '').replace(/^Listening on the nearest receiver that would take us/, 'Listening').replace(/…$/, '') + (t.endsWith('…') ? '…' : ''); }
+// ---------------- loading screen: stays until the radio is streaming (or start-up gives up)
+const boot = {done: false, t0: performance.now()};
+function bootDone(delay = 0) {
+  if (boot.done) return; boot.done = true;
+  setTimeout(() => { $('#boot').classList.add('gone'); setTimeout(() => $('#boot').remove(), 900); }, delay);
+}
+setInterval(() => { if (!boot.done && audio.live && ts.total > ts.sr * 0.5) { $('#bootMsg').textContent = 'Streaming'; bootDone(300); } }, 250);
+setTimeout(() => bootDone(0), 60000);                    // never keep it up forever
+// ---------------- side panel: hidden until a Locate starts; ☰ opens it, ✕ closes it
+function setSide(open) { $('#app').classList.toggle('noside', !open); setTimeout(() => map.invalidateSize(), 300); }
+$('#sideOpen').onclick = () => setSide(true);
+$('#sideClose').onclick = () => setSide(false);
+async function startNearest() {
+  if (!$('#autoNearest').checked || st.rx) { $('#bootMsg').textContent = 'Pick a receiver on the map.'; bootDone(1200); return; }
+  autoMsg('Finding your location…');
+  // an unanswered permission prompt never calls back (the browser's timeout only starts once allowed),
+  // so give up after 6 s and use the time zone; a later "Allow" is still used if no receiver is playing yet
+  const pos = await new Promise(res => {
+    const t = setTimeout(() => res({error: {message: 'no answer to the location prompt'}}), 6000);
+    if (!navigator.geolocation) { clearTimeout(t); res({error: {message: 'not supported'}}); return; }
+    navigator.geolocation.getCurrentPosition(p => { clearTimeout(t); res(p); }, e => { clearTimeout(t); res({error: e}); },
+      {timeout: 10000, maximumAge: 3600000});
+  });
+  let me, how = '';
+  if (!pos.error) me = {lat: pos.coords.latitude, lon: pos.coords.longitude};   // stays on this computer: only used to sort receivers
+  else {                     // fall back to the time zone's main city (looked up by the local server, not online)
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const r = await fetch('/api/tzloc?tz=' + encodeURIComponent(tz || '')).then(x => x.json()).catch(() => ({}));
+    if (r.lat == null) { autoMsg(`Location not available (${pos.error.message || 'denied'}): pick a receiver on the map.`); bootDone(2500); return; }
+    me = r; how = ` (approximate: your browser didn't share a location, so this is from your time zone, ${tz})`;
+  }
+  if (youMarker) youMarker.remove();
+  youMarker = L.circleMarker([me.lat, me.lon], {radius: 6, color: '#fff', weight: 2, fillColor: '#3b9eff', fillOpacity: 1}).bindTooltip(how ? 'You (approximate, from time zone)' : 'You').addTo(map);
+  drawSites();
+  map.setView([me.lat, me.lon], 5);
+  for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
+  const cands = RX.filter(r => canListen(r) && r.api_ok !== false && !r.full).sort((a, b) => gc(me, a) - gc(me, b)).slice(0, 5);
+  for (const r of cands) {
+    if (st.rx && st.rx !== r) return;                                    // the user picked one meanwhile
+    autoMsg(`Connecting to the nearest receiver: ${r.name.slice(0, 50)} (${Math.round(gc(me, r))} km away)…`);
+    listen(r);
+    for (let t = 0; t < 60; t++) { await sleep(500); if (audio.live || !st.rx) break; }
+    if (audio.live) { autoMsg(`Listening on the nearest receiver that would take us: ${r.name.slice(0, 60)}, ${Math.round(gc(me, r))} km away${how}.`); return; }
+    if (st.rx && st.rx !== r) return;
+  }
+  autoMsg('None of the 5 nearest receivers would take a listener right now: pick one on the map.');
+  bootDone(2500);
+}
+// browsers keep sound off until the page has been clicked once
+function needClickForSound() { return audio.ac && audio.ac.state !== 'running' && !(typeof ts !== 'undefined' && ts.paused); }
+setInterval(() => { $('#hearBanner').style.display = audio.live && needClickForSound() ? 'block' : 'none'; }, 500);
+const unlock = () => { if (audio.ac && audio.ac.state !== 'running' && !(typeof ts !== 'undefined' && ts.paused)) audio.ac.resume(); };
+document.addEventListener('pointerdown', unlock, true); document.addEventListener('keydown', unlock, true);
+
+// ================================================================ time shift: the last 5 minutes
+// Audio and waterfall frames are kept in a sample-indexed buffer; playback reads from a cursor, which
+// follows the live edge unless you pause or rewind.
+const TS_MAX = 300;
+const ts = {sr: 0, chunks: [], total: 0, cur: 0, paused: false, live: true, wfFrames: [], drawnIdx: 0, srcs: []};
+function tsReset(sr) { Object.assign(ts, {sr, chunks: [], total: 0, cur: 0, paused: false, live: true, wfFrames: [], drawnIdx: 0}); tsUi(); }
+const tsOldest = () => ts.chunks.length ? ts.chunks[0].i : ts.total;
+function tsPush(f, sr) {
+  if (ts.sr !== sr) { tsReset(sr); }
+  ts.chunks.push({i: ts.total, f}); ts.total += f.length;
+  const keep = ts.total - TS_MAX * sr;
+  while (ts.chunks.length && ts.chunks[0].i + ts.chunks[0].f.length < keep) ts.chunks.shift();
+  while (ts.wfFrames.length && ts.wfFrames[0].i < keep) ts.wfFrames.shift();
+  if (ts.cur < tsOldest()) {                    // the buffer has moved past where you are
+    ts.cur = tsOldest();
+    if (ts.paused) {                            // paused for over 5 minutes: play from the oldest audio kept
+      ts.paused = false; audio.ac && audio.ac.resume();
+      status('Paused for more than 5 minutes: playing from the oldest audio kept (press LIVE to catch up)');
+      tsRedrawWf();
+    }
+  }
+  if (ts.live && !ts.paused) tsPump();
+}
+function tsRead(from, n) {
+  const out = new Float32Array(n); let got = 0, lo = 0, hi = ts.chunks.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts.chunks[m].i <= from) lo = m; else hi = m - 1; }
+  for (let k = lo; k < ts.chunks.length && got < n; k++) {
+    const c = ts.chunks[k], s0 = from + got - c.i; if (s0 < 0 || s0 >= c.f.length) continue;
+    const take = Math.min(c.f.length - s0, n - got); out.set(c.f.subarray(s0, s0 + take), got); got += take;
+  }
+  return out.subarray(0, got);
+}
+function tsFlush() { for (const s of ts.srcs) try { s.stop(); } catch (e) {} ts.srcs = []; if (audio.ac) audio.t = 0; }
+function tsPump() {
+  if (!audio.ac || ts.paused || !ts.sr) return;
+  const now = audio.ac.currentTime;
+  if (audio.t < now + 0.05) audio.t = now + (ts.live ? 0.3 : 0.1);
+  if (ts.live && ts.total - ts.cur > ts.sr * 2.5) ts.cur = ts.total - Math.round(ts.sr * 0.3);   // drifted: catch up
+  while (audio.t < now + 0.6 && ts.cur < ts.total) {
+    const f = tsRead(ts.cur, Math.min(Math.round(ts.sr * 0.1), ts.total - ts.cur));
+    if (!f.length) { ts.cur = Math.max(ts.cur + 1, tsOldest()); break; }
+    const buf = audio.ac.createBuffer(1, f.length, ts.sr); buf.getChannelData(0).set(f);
+    const s = audio.ac.createBufferSource(); s.buffer = buf; s.connect(audio.gain); s.connect(audio.an); s.start(audio.t);
+    ts.srcs.push(s); s.onended = () => { const k = ts.srcs.indexOf(s); if (k >= 0) ts.srcs.splice(k, 1); };
+    audio.t += buf.duration; ts.cur += f.length;
+  }
+  if (!ts.live) tsDrawWf();
+}
+setInterval(() => { tsPump(); tsUi(); }, 100);
+function tsDrawWf() {                           // behind live: draw the frames up to where the audio is
+  for (const fr of ts.wfFrames) if (fr.i > ts.drawnIdx && fr.i <= ts.cur) { drawFrame(fr.xb, fr.z, fr.data); ts.drawnIdx = fr.i; }
+}
+function tsRedrawWf() {                         // after a jump: repaint the waterfall as it was at the cursor
+  const upto = ts.live ? ts.total : ts.cur, fr = ts.wfFrames.filter(x => x.i <= upto).slice(-WFC.height);
+  wf.view = null; WFG.fillStyle = '#000'; WFG.fillRect(0, 0, WFC.width, WFC.height);
+  for (const x of fr) drawFrame(x.xb, x.z, x.data);
+  ts.drawnIdx = fr.length ? fr[fr.length - 1].i : upto;
+}
+function tsSeek(idx) {
+  if (!ts.sr) return;
+  idx = Math.max(tsOldest(), Math.min(ts.total, Math.round(idx)));
+  tsFlush();
+  if (ts.total - idx < ts.sr * 0.5) { ts.live = true; ts.cur = ts.total - Math.round(ts.sr * 0.3); }
+  else { ts.live = false; ts.cur = idx; }
+  tsRedrawWf(); tsPump(); tsUi();
+}
+function tsPause(p) {
+  if (!audio.ac || !ts.sr) return;
+  ts.paused = p;
+  if (p) { ts.live = false; audio.ac.suspend(); } else { audio.ac.resume(); tsPump(); }
+  tsUi();
+}
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function tsUi() {
+  const behind = ts.sr ? (ts.total - ts.cur) / ts.sr : 0, buffered = ts.sr ? (ts.total - tsOldest()) / ts.sr : 0;
+  const isLive = ts.live && !ts.paused;
+  $('#tsTime').textContent = ts.paused ? `❚❚ −${fmtT(behind)}` : isLive ? 'LIVE' : `−${fmtT(behind)}`;
+  $('#tsTime').title = `${fmtT(buffered)} of audio kept (up to 5:00)`;
+  $('#tsPlay').textContent = ts.paused ? '▶' : '⏸';
+  $('#tsLive').classList.toggle('on', isLive);
+  const sc = $('#tsScrub'); sc.min = -Math.max(1, Math.ceil(buffered));
+  if (!sc.matches(':active')) sc.value = isLive ? 0 : -behind;
+}
+$('#tsPlay').onclick = () => tsPause(!ts.paused);
+$('#tsBack').onclick = () => { if (ts.paused) tsPause(false); tsSeek(ts.cur - 10 * ts.sr); };
+$('#tsFwd').onclick = () => tsSeek(ts.cur + 10 * ts.sr);
+$('#tsLive').onclick = () => { if (ts.paused) tsPause(false); tsSeek(ts.total); };
+$('#tsScrub').oninput = e => { if (ts.paused) tsPause(false); tsSeek(ts.total + parseFloat(e.target.value) * ts.sr); };
+
+// ================================================================ MP3 recording (server side, ffmpeg)
+let recOn = false;
+$('#recBtn').onclick = async () => {
+  if (!st.rx || !audio.live) { status('Listen to something first', true); return; }
+  if (!recOn) {
+    const back = ts.live && !ts.paused ? 0 : (ts.total - ts.cur) / ts.sr;
+    const r = await fetch('/api/record/start?sid=' + SID, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({back})}).then(x => x.json());
+    if (r.error) { status(r.error, true); return; }
+    recOn = true; status(back ? `Recording from ${fmtT(back)} ago` : 'Recording');
+  } else {
+    const r = await fetch('/api/record/stop?sid=' + SID, {method: 'POST'}).then(x => x.json());
+    recOn = false; if (r.recording) status(`Saved ${r.recording.name} (${fmtT(r.recording.seconds)})`);
+    loadRecordings();
+  }
+  recUi(null);
+};
+function recUi(info) {
+  const b = $('#recBtn'); b.classList.toggle('on', recOn);
+  b.textContent = recOn ? `⏹ ${fmtT(info ? info.seconds : 0)}` : '⏺ Rec';
+}
+async function loadRecordings() {
+  const r = await fetch('/api/recordings').then(x => x.json()).catch(() => null); if (!r) return;
+  if (!r.ffmpeg) { $('#recList').innerHTML = '<p class="hint" style="margin:0">MP3 recording needs ffmpeg, which isn\'t installed.</p>'; return; }
+  $('#recList').innerHTML = r.recordings.length ? r.recordings.slice(0, 20).map(x =>
+    `<div class="c"><a style="color:var(--accent2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" href="/recordings/${encodeURIComponent(x.name)}" download title="${esc(x.name)}">${esc(x.name.replace(/_/g, ' ').replace('.mp3', ''))}</a>
+     <span class="hint">${(x.size / 1e6).toFixed(1)} MB</span><audio controls preload="none" src="/recordings/${encodeURIComponent(x.name)}" style="height:24px;width:110px"></audio></div>`).join('')
+    : '<p class="hint" style="margin:0">Press ⏺ Rec to record what you hear to MP3.</p>';
+}
+loadRecordings();
+
+// ================================================================ decoded text and callsigns
+const dec = {seq: 0, calls: [], gen: 0};
+const callsLayer = L.layerGroup().addTo(map);
+function hiCalls(text, calls) {
+  let h = esc(text);
+  for (const c of calls || []) h = h.replace(new RegExp(c.replace(/[/]/g, '\\/'), 'g'), `<span class="call" data-call="${esc(c)}">${esc(c)}</span>`);
+  return h;
+}
+async function pollMonitor() {
+  if (!st.rx) { $('#decChip').textContent = 'off'; return; }
+  let r; try { r = await fetch(`/api/monitor?sid=${SID}&since=${dec.seq}`).then(x => x.json()); } catch (e) { return; }
+  if (r.seq < dec.seq) { dec.seq = 0; $('#decLines').innerHTML = ''; return; }        // server restarted
+  const box = $('#decLines'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  if (r.lines.length && dec.seq === 0) box.innerHTML = '';
+  for (const l of r.lines) {
+    const t = new Date(l.t * 1000).toISOString().slice(11, 19);
+    const d = document.createElement('div');
+    if (l.kind === 'tune') { d.className = 'tune'; d.textContent = l.text; }
+    else { d.className = 'ln'; d.innerHTML = `<span class="tm">${t}${l.wpm ? ' · ' + l.wpm + ' wpm' : ''}${l.original ? ' · ' + esc(l.lang_name) + ' → English' : ''}</span><span class="${l.kind}">${hiCalls(l.text, l.calls)}</span>`
+      + (l.original ? `<div class="orig">${hiCalls(l.original, l.calls)}</div>` : ''); }
+    box.appendChild(d);
+  }
+  while (box.children.length > 300) box.removeChild(box.firstChild);
+  if (r.lines.length && atEnd) box.scrollTop = box.scrollHeight;
+  dec.seq = r.seq;
+  const s = r.state || {};
+  let stt = '';
+  if (st.mode === 'cw') stt = !s.locked ? 'Morse: waiting for the dial to settle…' : s.cw_tone ? `Morse: tone ${s.cw_tone} Hz${s.cw_wpm ? ', ~' + s.cw_wpm + ' WPM' : ''}${s.cw_partial ? ' · <span class="cw">' + esc(s.cw_partial.slice(-60)) + '</span>' : ''}` : 'Morse: no keyed tone found in the passband';
+  else stt = !s.locked ? 'Speech: waiting for the dial to settle…' : 'Speech: ' + esc(s.voice_status || 'listening') + (s.engine ? ` <span class="hint">(Whisper ${s.engine}, ${s.device})</span>` : '');
+  $('#decState').innerHTML = stt;
+  $('#decChip').textContent = st.mode === 'cw' ? 'Morse' : 'speech';
+  recOn = !!r.recording; recUi(r.recording);
+  if (JSON.stringify(r.calls.map(c => [c.call, c.count, !!c.loc])) !== JSON.stringify(dec.calls.map(c => [c.call, c.count, !!c.loc]))) { dec.calls = r.calls; renderCalls(); }
+}
+setInterval(pollMonitor, 1500);
+function renderCalls() {
+  $('#callN').textContent = dec.calls.length ? `(${dec.calls.length})` : '';
+  $('#calls').innerHTML = dec.calls.length ? dec.calls.map((c, i) => {
+    const l = c.loc || {};
+    const where = l.error ? 'lookup failed' : !c.loc ? 'looking up…' : [l.name, l.city, l.country].filter(Boolean).join(', ');
+    const km = l.lat != null && st.rx ? ` · ${Math.round(gc(st.rx, l)).toLocaleString()} km` : '';
+    return `<div class="c"><span class="call" data-call="${esc(c.call)}">${esc(c.call)}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(l.precision || '')}">${esc(where)}<span class="hint">${km}</span></span>
+      <span class="hint">${c.count}× · ${c.freq ? c.freq.toFixed(1) : ''}</span></div>`;
+  }).join('') : '<p class="hint" style="margin:0">None yet. A callsign in the text is looked up and put on the map.</p>';
+  callsLayer.clearLayers();
+  for (const c of dec.calls) {
+    const l = c.loc; if (!l || l.lat == null) continue;
+    const col = l.how === 'country' ? '#9aa7b2' : '#7fd1ff';
+    const path = st.rx ? gcPath(st.rx, l) : null, end = path ? path[path.length - 1] : [l.lat, l.lon];
+    L.circleMarker(end, {radius: l.how === 'country' ? 5 : 7, color: '#0b0f13', weight: 1.5, fillColor: col, fillOpacity: 0.95})
+      .bindTooltip(`<b>${esc(c.call)}</b> · ${esc([l.name, l.city, l.country].filter(Boolean).join(', '))}<br><span class="hint">${esc(l.precision)} · heard ${c.count}× on ${c.freq.toFixed(2)} kHz</span>`).addTo(callsLayer);
+    L.marker(end, {icon: L.divIcon({className: '', html: `<div style="color:${col};font:700 11px system-ui;text-shadow:0 0 3px #000;white-space:nowrap;transform:translate(8px,-6px)">${esc(c.call)}</div>`, iconSize: [0, 0]}), interactive: false}).addTo(callsLayer);
+    if (path) L.polyline(path, {color: col, weight: 1.2, opacity: 0.6, dashArray: '2 5', interactive: false}).addTo(callsLayer);
+  }
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest && e.target.closest('.call'); if (!c) return;
+  const x = dec.calls.find(k => k.call === c.dataset.call);
+  if (x && x.loc && x.loc.lat != null) map.flyTo([x.loc.lat, x.loc.lon], Math.max(map.getZoom(), 5));
+});
+const monCfg = body => fetch('/api/monitor/config?sid=' + SID, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+$('#decVoice').onchange = e => monCfg({voice: e.target.checked});
+$('#decCw').onchange = e => monCfg({cw: e.target.checked});
+$('#decClear').onclick = () => { monCfg({clear: true}); dec.calls = []; renderCalls(); $('#decLines').innerHTML = ''; };
+
+// ================================================================ signal shape -> mode
+// Looks at the waterfall around a frequency (average of the recent rows, and how much each bin varies)
+// and returns the mode it most likely is, the frequency to put the dial on, and why.
+function classify(fk) {
+  const v = wf.view; if (!v || !wf.avg || wf.rows.length < 5) return {mode: null, why: 'no waterfall yet'};
+  const n = wf.avg.length, bin = v.span / n, idx = f => Math.round((f - v.start) / bin);
+  const sorted = Array.from(wf.avg).sort((a, b) => a - b), noise = sorted[Math.floor(n * 0.3)];
+  const w = Math.min(n, Math.round(6 / bin)), c = idx(fk);
+  if (c < 0 || c >= n) return {mode: null, why: 'frequency outside the waterfall'};
+  const a0 = Math.max(0, c - w), a1 = Math.min(n - 1, c + w), sig = [];
+  for (let i = a0; i <= a1; i++) sig.push(wf.avg[i] - noise);
+  const thr = 6;
+  // occupied region: contiguous bins above threshold (small gaps bridged) nearest the dial
+  let best = null, cur = null, gap = 0; const gapMax = Math.max(1, Math.round(0.4 / bin));
+  for (let i = 0; i < sig.length; i++) {
+    if (sig[i] > thr) { if (!cur) cur = {a: i, b: i, e: 0}; cur.b = i; cur.e += 10 ** (sig[i] / 10); gap = 0; }
+    else if (cur && ++gap > gapMax) { if (!best || cur.e > best.e) best = cur; cur = null; gap = 0; }
+  }
+  if (cur && (!best || cur.e > best.e)) best = cur;
+  if (!best) return {mode: null, why: 'no signal here'};
+  const kf = i => v.start + (a0 + i) * bin;
+  const lo = kf(best.a) - bin / 2, hi = kf(best.b) + bin / 2, width = hi - lo;
+  let p = best.a; for (let i = best.a; i <= best.b; i++) if (sig[i] > sig[p]) p = i;
+  const pf = kf(p), inner = sig.slice(best.a, best.b + 1).sort((x, y) => x - y), med = inner[Math.floor(inner.length / 2)];
+  const carrier = sig[p] - med > 8 && width > 1.2;
+  // keying: how much the peak bin varies row to row (CW turns on and off)
+  const pr = wf.rows.slice(-30).map(r => r[Math.min(r.length - 1, a0 + p)] - 255), pm = pr.reduce((x, y) => x + y, 0) / pr.length;
+  const varDb = Math.sqrt(pr.reduce((x, y) => x + (y - pm) ** 2, 0) / pr.length);
+  const ham = (bm.data && bm.data.allocations || []).some(al => al.service === 'amateur' && pf >= al.lo && pf <= al.hi);
+  const coarse = bin > 0.15;
+  if (width > 8 && !carrier) return {mode: 'nbfm', f: (lo + hi) / 2, why: `wide (${width.toFixed(1)} kHz) with no carrier: FM`};
+  if (carrier && pf - lo > 1 && hi - pf > 1) return {mode: width < 6 ? 'amn' : 'am', f: pf, why: `carrier with sidebands on both sides (${width.toFixed(1)} kHz): AM`};
+  if (width < 0.5 && !coarse) {
+    if (varDb > 6) return {mode: 'cw', f: pf, why: `narrow (${Math.round(width * 1000)} Hz) and keyed on/off: Morse`};
+    return {mode: 'am', f: pf, why: `steady unmodulated carrier (${Math.round(width * 1000)} Hz wide)`};
+  }
+  if (width <= 4) {
+    const usb = !(ham && pf < 10000) || (bm.data && bm.data.channels || []).some(ch => /USB|FT8|FT4|WSPR|JS8|PSK|DSC|FAX/i.test(ch.mode) && Math.abs(ch.khz - pf) < 3);
+    return usb ? {mode: 'usb', f: Math.round((lo - 0.25) * 10) / 10, why: `one-sided, ${width.toFixed(1)} kHz, no carrier: SSB (upper, the convention here)`}
+               : {mode: 'lsb', f: Math.round((hi + 0.25) * 10) / 10, why: `one-sided, ${width.toFixed(1)} kHz, no carrier: SSB (lower, the ham convention below 10 MHz)`};
+  }
+  return {mode: 'am', f: pf, why: `${width.toFixed(1)} kHz wide signal`};
+}
+function applyClassify(fk, opts = {}) {
+  const r = classify(fk);
+  if (!r.mode) { if (!opts.quiet) status('Auto mode: ' + r.why, true); return r; }
+  if (r.mode !== st.mode) setMode(r.mode, {scan: opts.scan, step: opts.step});
+  if (Math.abs(r.f - st.freq) > 0.02) setFreq(r.f, {scan: opts.scan, step: opts.step});
+  status(`Auto mode: ${r.mode.toUpperCase()} · ${r.why}`);
+  return r;
+}
+$('#autoMode').onclick = () => applyClassify(st.freq);
+
+// ================================================================ next / previous / scan
+function wfSignals() {          // signal centres on the current waterfall view
+  const v = wf.view; if (!v || !wf.avg) return [];
+  const n = wf.avg.length, bin = v.span / n, sorted = Array.from(wf.avg).sort((a, b) => a - b), noise = sorted[Math.floor(n * 0.3)];
+  const out = []; let cur = null;
+  const minGap = Math.max(1, Math.round(1.5 / bin));
+  for (let i = 0; i < n; i++) {
+    const s = wf.avg[i] - noise;
+    if (s > 8) { if (!cur || i - cur.b > minGap) { if (cur) out.push(cur); cur = {a: i, b: i, p: i}; } cur.b = i; if (wf.avg[i] > wf.avg[cur.p]) cur.p = i; }
+  }
+  if (cur) out.push(cur);
+  return out.map(g => Math.round((v.start + g.p * bin) * 100) / 100);
+}
+function scanList() {
+  const src = $('#scanSrc').value;
+  if (src === 'bm') return bms().map(b => b.f);
+  if (src === 'known') {
+    const d = bm.data; if (!d) return [];
+    return [...new Set([...(d.stations || []).filter(o => o.on_air).map(o => o.khz), ...(d.channels || []).map(c => c.khz)])];
+  }
+  return wfSignals();
+}
+function stepList(dir, opts = {}) {
+  const L_ = [...new Set(scanList())].sort((a, b) => a - b);
+  if (!L_.length) { status($('#scanSrc').value === 'sig' ? 'No signals on the waterfall view' : 'Nothing in the list to step through', true); return null; }
+  // signals: step from the last signal stepped to (the dial sits beside an SSB signal, not on it)
+  const sig = $('#scanSrc').value === 'sig', cur = sig && stepRef != null ? stepRef : st.freq, gap = sig ? 1.5 : 0.15;
+  let f = dir > 0 ? L_.find(x => x > cur + gap) : [...L_].reverse().find(x => x < cur - gap);
+  if (f == null) f = dir > 0 ? L_[0] : L_[L_.length - 1];              // wrap around
+  const b = bms().find(x => Math.abs(x.f - f) < 0.01);
+  if (b && b.mode && $('#scanSrc').value === 'bm') setMode(b.mode, {scan: opts.scan});
+  else { const ch = bm.data && (bm.data.channels || []).find(c => Math.abs(c.khz - f) < 0.01); const m = ch && modeFor(ch.mode, ch.khz); if (m) setMode(m, {scan: opts.scan}); }
+  setFreq(f, {scan: opts.scan, step: true}); stepRef = f;
+  if ($('#scanSrc').value === 'sig' || !(b && b.mode)) setTimeout(() => applyClassify(f, {scan: opts.scan, step: true, quiet: true}), 1600);
+  return f;
+}
+$('#nextF').onclick = () => { scanStop(); stepList(1); };
+$('#prevF').onclick = () => { scanStop(); stepList(-1); };
+var scan = {on: false, timer: null}, stepRef = null;
+setInterval(() => { if (map.hasLayer(pskLayer)) pskLayer._load(); }, 5 * 60000);   // the server refreshes PSK data in the background
+function scanStop(why) {
+  if (!scan.on) return; scan.on = false; clearTimeout(scan.timer);
+  $('#scanBtn').classList.remove('on'); $('#scanBtn').textContent = 'Scan';
+  if (why) status('Scan stopped: ' + why);
+}
+function scanStep() {
+  if (!scan.on) return;
+  const f = stepList(1, {scan: true}); if (f == null) { scanStop(); return; }
+  const dwell = parseInt($('#scanDwell').value) * 1000;
+  $('#scanBtn').textContent = 'Scan ■';
+  // known lists may hold stations that are off the air: skip quickly if nothing shows up
+  scan.timer = setTimeout(() => {
+    if (!scan.on) return;
+    const r = classify(st.freq);
+    if (!r.mode && $('#scanSrc').value !== 'sig') { scanStep(); return; }
+    scan.timer = setTimeout(scanStep, Math.max(0, dwell - 2500));
+  }, 2500);
+}
+$('#scanBtn').onclick = () => {
+  if (scan.on) { scanStop('stopped'); return; }
+  if (!st.rx) { status('Listen to a receiver first', true); return; }
+  scan.on = true; $('#scanBtn').classList.add('on'); scanStep();
+};
+
+// ================================================================ bookmarks
+function bms() { try { return JSON.parse(localStorage.getItem('bookmarks') || '[]'); } catch (e) { return []; } }
+const bmSave = l => { localStorage.setItem('bookmarks', JSON.stringify(l)); bmRefresh(); paintBands(); };
+function bmHere() { return bms().find(b => Math.abs(b.f - st.freq) < 0.05); }
+function bmAdd() {
+  const l = bms(), here = bmHere();
+  if (here) { const i = l.findIndex(b => b === here || (b.f === here.f && b.mode === here.mode)); bmFocus(i); return; }
+  const on = fiData && fiData.on_now && fiData.on_now[0], ch = fiData && fiData.band && (fiData.band.channels || [])[0];
+  const label = on ? on.station : ch ? `${ch.operator}` : '';
+  l.push({f: st.freq, mode: st.mode, label, rx: st.rx ? key(st.rx) : null, t: Date.now()});
+  l.sort((a, b) => a.f - b.f); bmSave(l);
+  bmFocus(l.findIndex(b => b.f === st.freq));
+}
+function bmFocus(i) { setTimeout(() => { const inp = document.querySelector(`#bmList input[data-i="${i}"]`); if (inp) { inp.scrollIntoView({block: 'nearest'}); inp.focus(); inp.select(); } }, 30); }
+function bmRefresh() {
+  const l = bms(), here = bmHere();
+  $('#bmBtn').textContent = here ? '★' : '☆'; $('#bmBtn').classList.toggle('on', !!here);
+  $('#bmBtn').title = here ? `Bookmarked: ${here.label || 'no label'} (click to edit)` : 'Bookmark this frequency (b)';
+  $('#bmN').textContent = l.length;
+  $('#bmList').innerHTML = l.length ? l.map((b, i) => `<div class="c"><button class="tbtn" data-go="${i}" title="Tune here">▶</button>
+     <span class="lcdsm" style="min-width:74px;text-align:left">${b.f.toFixed(2)}</span><span class="hint" style="width:34px">${b.mode.toUpperCase()}</span>
+     <input data-i="${i}" value="${esc(b.label || '')}" placeholder="label"><button class="ghost" data-del="${i}" title="Delete" style="padding:2px 6px">✕</button></div>`).join('')
+    : '<p class="hint" style="margin:0">Press ☆ under the frequency (or b) to bookmark it. Give it a label here.</p>';
+}
+$('#bmList').addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.go != null) { const b = bms()[+t.dataset.go]; scanStop(); setMode(b.mode); setFreq(b.f); }
+  if (t.dataset.del != null) { const l = bms(); l.splice(+t.dataset.del, 1); bmSave(l); }
+});
+$('#bmList').addEventListener('change', e => { if (e.target.dataset.i != null) { const l = bms(); l[+e.target.dataset.i].label = e.target.value; localStorage.setItem('bookmarks', JSON.stringify(l)); bmRefresh(); paintBands(); } });
+$('#bmBtn').onclick = bmAdd;
+bmRefresh();
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.key === 'b') bmAdd();
+  else if (e.key === ']') $('#nextF').click();
+  else if (e.key === '[') $('#prevF').click();
+  else if (e.key === ' ') { e.preventDefault(); tsPause(!ts.paused); }
+});
+
+// ================================================================ start
+$('#step').value = '5';
+setMode('am'); setFreq(10000);
+drawMeter(); drawScale(); updateZoomTxt();
+loadReceivers();
+loadRuns().then(r => { if (r.active.length) watchJob(r.active[0]); }).catch(() => {});
+startNearest().catch(e => { autoMsg('Could not start the nearest receiver (' + e.message + '): pick one on the map.'); bootDone(2500); });
+renderSel();
+window.addEventListener('beforeunload', () => navigator.sendBeacon('/api/listen/stop?sid=' + SID));
+</script>
+</body>
+</html>

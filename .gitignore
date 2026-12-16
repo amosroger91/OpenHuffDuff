@@ -1,0 +1,9 @@
+# downloaded at runtime (EiBi schedule, cty.dat, KiwiSDR reference list)
+data/
+# your recordings and TDoA runs
+recordings/
+runs/
+__pycache__/
+*.pyc
+.claude/
+vendor/kiwiclient/:/
