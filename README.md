@@ -218,6 +218,25 @@ The layers button (top right of the map) has optional overlays; your choice is r
   so while the page is open the server makes exactly that: one band per 5 minutes, your tuned band first,
   then the busiest bands in turn. Every band's last result is kept, so the layer shows at once.
 
+**Who transmits around here** (OpenStreetMap, via the free Overpass API): six more layers for the area in
+view, once you're zoomed in to roughly 250 km across. Click a dot for its name, operator, tower type,
+frequency or callsign where mapped, and a link to the OpenStreetMap object.
+
+| Layer | What it shows |
+|---|---|
+| 📡 Broadcast & comms towers | masts and towers tagged communication / broadcast / radar, radio and TV transmitters, antennas, radio monitoring stations |
+| 📶 Cell sites | towers tagged for mobile phones, telecom antennas, towers run by carriers and tower companies |
+| 🎖 Military sites | military land and bases, airfields, ranges, offices, as publicly mapped |
+| 🚓 Police, fire, municipal | police, fire and ambulance stations, town halls, public-safety government offices |
+| ✈ Airports & navaids | airports, heliports, navigation aids (VOR, NDB) and beacons |
+| 📻 Ham clubs & repeaters | amateur radio clubs, repeaters, and masts tagged for amateur radio |
+
+Only what volunteers have mapped appears: big masts, airports and public services are well covered, cell
+sites patchily. Ham radio stays at clubs and repeaters on purpose; individual licensees' home addresses
+aren't plotted (the PSK Reporter and WSPR layers show active stations by grid square instead). Each area
+is cached for a day; the first load can take up to a minute, and when the public servers are busy the
+page retries every 30 s.
+
 ### CW
 In CW mode the dial shows the frequency of the carrier you hear. The receiver itself is tuned 500 Hz below
 the dial, so a carrier on the dial comes out as a 500 Hz tone in the 300-700 Hz CW filter. Clicking a trace

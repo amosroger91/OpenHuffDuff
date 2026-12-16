@@ -1458,6 +1458,33 @@ pskLayer._load = async () => {
 const PROP = {'☀ Sun & night': sunGroup, 'Greyline (twilight)': greyLayer, 'MUF map (KC2G)': mufLayer, 'foF2 map (KC2G)': fof2Layer,
               'Aurora oval (NOAA)': auroraLayer, 'D-layer absorption (NOAA)': drapLayer, 'WSPR paths on this band': wsprLayer,
               'PSK Reporter on this band': pskLayer};
+// Transmitting infrastructure from OpenStreetMap, for the area in view
+const INFRA = [['broadcast', '📡 Broadcast & comms towers (OSM)', '#ff9f43'], ['cell', '📶 Cell sites (OSM)', '#c084fc'],
+               ['military', '🎖 Military sites, public (OSM)', '#ff5d5d'], ['public', '🚓 Police, fire, municipal (OSM)', '#3b9eff'],
+               ['air', '✈ Airports & navaids (OSM)', '#22c1c3'], ['ham', '📻 Ham clubs & repeaters (OSM)', '#4cc38a']];
+for (const [kind, name, col] of INFRA) {
+  const lyr = L.layerGroup(); lyr._kind = kind;
+  lyr._load = async () => {
+    const b = map.getBounds(), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(3)).join(',');
+    if (lyr._bb === bb) return; lyr._bb = bb;
+    propNote(`${esc(name)}: loading this area from OpenStreetMap… (first time can take up to a minute)`);
+    let d; try { d = await (await fetch(`/api/infra?kind=${kind}&bbox=${bb}`)).json(); } catch (e) { d = {error: String(e)}; }
+    if (lyr._bb !== bb || !map.hasLayer(lyr)) return;
+    if (d.zoom_in) { lyr.clearLayers(); propNote(`${esc(name)}: zoom in to about a 250 km wide area to load it.`); return; }
+    if (d.error) { lyr._bb = null; propNote(`${esc(name)}: OpenStreetMap is busy, retrying in 30 s…`, true);
+      clearTimeout(lyr._retry); lyr._retry = setTimeout(() => map.hasLayer(lyr) && lyr._load(), 30000); return; }
+    lyr.clearLayers();
+    for (const [la, lo, nm, desc, id] of d.points)
+      L.circleMarker([la, lo], {radius: 4, color: '#0b0f14', weight: 1, fillColor: col, fillOpacity: 0.9, renderer: canvasR})
+        .bindPopup(`<b>${esc(nm || d.label)}</b><br>${desc.map(esc).join('<br>')}<br><a href="https://www.openstreetmap.org/${id}" target="_blank" rel="noopener">OpenStreetMap ↗</a>`)
+        .addTo(lyr);
+    propNote(`${esc(name)}: ${d.points.length}${d.truncated ? '+' : ''} in this area. Only what OpenStreetMap volunteers have mapped.`);
+  };
+  PROP[name] = lyr;
+}
+let infraTimer = null;
+map.on('moveend', () => { clearTimeout(infraTimer); infraTimer = setTimeout(() => {
+  for (const l of Object.values(PROP)) if (l._kind && map.hasLayer(l)) l._load(); }, 700); });
 const layersCtl = L.control.layers(null, PROP, {collapsed: true, position: 'topright'}).addTo(map);
 const propBox = L.control({position: 'topright'});
 propBox.onAdd = () => { const d = L.DomUtil.create('div'); d.id = 'spacewx'; d.innerHTML = 'space weather…'; L.DomEvent.disableClickPropagation(d); return d; };
