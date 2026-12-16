@@ -391,7 +391,16 @@ located, median error **74 km -> 41 km** (one 8-receiver WWCR run went from 162 
 `solve DIR --ref REFDIR --ref-site lat,lon` takes a second recording of a transmitter at a known site,
 made on the same receivers just before or after, measures how far each receiver's delay is off the
 model, and subtracts that from the target's delays. It corrects ionospheric path error common to both
-signals. It is **not yet validated**: the first live test lost 4 of 6 receivers to connection timeouts.
+signals. First live test (16 Dec 2026): WWCR 13845 kHz and WRMI 15770 kHz recorded back to back on
+the same receivers, each used to calibrate the other. Only 3 receivers delivered full recordings (too
+few for a good fix), but calibration helped both ways:
+
+| Target | Without | Calibrated by the other station |
+|---|---|---|
+| WWCR, Nashville | 411 km | **141 km** |
+| WRMI, Okeechobee | 12,349 km (mirror solution) | **532 km** |
+
+Promising, not proven: it needs repeating with 5-6 working receivers.
 Weighting pairs by the scatter of their per-window delays (`--weights chunk`) was tested and made
 results worse, so it stays off.
 
