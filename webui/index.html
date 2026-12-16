@@ -1485,7 +1485,22 @@ for (const [kind, name, col] of INFRA) {
     const b = map.getBounds(), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(3)).join(',');
     if (lyr._bb === bb) return; lyr._bb = bb;
     infraNote(`⏳ Loading towers, sites and services for this area from OpenStreetMap… its servers are slow today, this can take 1-3 minutes the first time; after that it's instant.`);
-    let d; try { d = await (await fetch(`/api/infra?kind=${kind}&bbox=${bb}`)).json(); } catch (e) { d = {error: String(e)}; }
+    // Never hold a connection open while OpenStreetMap is slow: browsers allow only 6 per site, and the
+    // audio and waterfall streams need theirs. One layer request at a time, given up after 6 s; the server
+    // keeps loading the area in the background, and we ask again shortly (cached areas answer at once).
+    while (infraBusy) await new Promise(r => setTimeout(r, 300));
+    if (lyr._bb !== bb || !map.hasLayer(lyr)) return;
+    infraBusy = true;
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+    let d;
+    try { d = await (await fetch(`/api/infra?kind=${kind}&bbox=${bb}`, {signal: ctl.signal})).json(); }
+    catch (e) { d = ctl.signal.aborted ? {loading: true} : {error: String(e)}; }
+    finally { clearTimeout(to); infraBusy = false; }
+    if (d.loading) {
+      lyr._bb = null;
+      infraNote('⏳ Loading this area from OpenStreetMap in the background (its servers are slow today); the layers fill in by themselves.');
+      clearTimeout(lyr._retry); lyr._retry = setTimeout(() => map.hasLayer(lyr) && lyr._load(), 20000); return;
+    }
     if (lyr._bb !== bb || !map.hasLayer(lyr)) return;
     if (d.zoom_in) { lyr.clearLayers(); propNote(`${esc(name)}: zoom in to about a 150 km wide area to load it.`); return; }
     if (d.error) { lyr._bb = null; propNote(`${esc(name)}: OpenStreetMap is busy, retrying in 30 s…`, true);
@@ -1499,7 +1514,7 @@ for (const [kind, name, col] of INFRA) {
   };
   PROP[name] = lyr;
 }
-let infraTimer = null;
+let infraTimer = null, infraBusy = false;
 function infraNote(m) { propNote(m); }
 map.on('moveend', () => { clearTimeout(infraTimer); infraTimer = setTimeout(() => {
   // always load the area in view (and around it) in the background, so ticking a layer is instant
