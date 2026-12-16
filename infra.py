@@ -12,7 +12,7 @@ import json, math, threading, time, urllib.parse, urllib.request
 URLS = ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter',
         'https://z.overpass-api.de/api/interpreter']
 UA = {'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'}
-MAX_AREA_DEG2 = 2.5          # about 150 x 180 km at mid latitudes; larger views must zoom in
+MAX_TILES = 12               # 0.5 deg tiles in one view (about 150 x 200 km); larger views must zoom in
 STEP = 0.5                   # areas snap to this grid so nearby views share the cache
 
 KINDS = {
@@ -99,78 +99,175 @@ def _kinds_of(t):
     return k
 
 
-_pending = {}
+# ------------------------------------------------------------------ tile cache (memory + disk)
+# The world is cut into STEP x STEP degree tiles. Each tile's objects are kept in memory and in
+# data/osm/, for TILE_TTL; a view is assembled from its tiles, and only missing ones are fetched.
+import os
+TILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'osm')
+TILE_TTL = 30 * 86400
+_tiles = {}                     # (lat0, lon0) -> (fetched_at, {kind: [points]})
+_queue, _queued = [], set()
+_wake = threading.Condition()
+_status = {'fetching': None, 'error': None}
 
 
-def _area(s, w, n, e):
-    """All six layers for one area in a single Overpass query, cached a day."""
-    key = (s, w, n, e)
+def _tkey(la, lo):
+    return (round(math.floor(la / STEP) * STEP, 3), round(math.floor(lo / STEP) * STEP, 3))
+
+
+def _tiles_in(s, w, n, e):
+    s, w, n, e = _snap(s, w, n, e)
+    out, la = [], s
+    while la < n - 1e-9:
+        lo = w
+        while lo < e - 1e-9:
+            out.append((round(la, 3), round(lo, 3)))
+            lo += STEP
+        la += STEP
+    return out
+
+
+def _tile_path(k):
+    return os.path.join(TILE_DIR, '%+08.3f_%+09.3f.json' % k)
+
+
+def _get_tile(k):
     with _lock:
-        hit = _cache.get(key)
-        if hit and time.time() - hit[0] < 86400:
-            return hit[1]
-        ev = _pending.get(key)
-        if ev is None:
-            ev = _pending[key] = threading.Event(); owner = True
-        else:
-            owner = False
-    if not owner:                                   # another layer is already fetching this area
-        ev.wait(400)
-        with _lock:
-            hit = _cache.get(key)
-        return hit[1] if hit else {'error': 'OpenStreetMap (Overpass) did not answer'}
+        t = _tiles.get(k)
+    if t and time.time() - t[0] < TILE_TTL:
+        return t[1]
     try:
-        bbox = '(%.3f,%.3f,%.3f,%.3f)' % (s, w, n, e)
-        stmts = [x for _, qs in KINDS.values() for x in qs]
-        q = '[out:json][timeout:120];(' + ''.join(x + bbox + ';' for x in stmts) + ');out center tags 8000;'
-        raw, err = None, None
-        with _net:                                  # one Overpass query at a time
+        with open(_tile_path(k), encoding='utf-8') as f:
+            d = json.load(f)
+        if time.time() - d['t'] < TILE_TTL:
+            with _lock:
+                _tiles[k] = (d['t'], d['by'])
+            return d['by']
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
+def _fetch(keys):
+    """One Overpass query for the rectangle around `keys`; every tile in that rectangle is stored."""
+    s = min(k[0] for k in keys); w = min(k[1] for k in keys)
+    n = max(k[0] for k in keys) + STEP; e = max(k[1] for k in keys) + STEP
+    bbox = '(%.3f,%.3f,%.3f,%.3f)' % (s, w, n, e)
+    stmts = [x for _, qs in KINDS.values() for x in qs]
+    q = '[out:json][timeout:150];(' + ''.join(x + bbox + ';' for x in stmts) + ');out center tags;'
+    raw, err = None, None
+    with _net:                                      # one Overpass query at a time
+        _status['fetching'] = [s, w, n, e]
+        try:
             for url in URLS + URLS[:1]:             # the main server, its mirrors, then the main one again
                 if err and url == URLS[0]:
                     time.sleep(10)
                 try:
                     req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers=UA)
-                    raw = json.load(urllib.request.urlopen(req, timeout=150))
+                    raw = json.load(urllib.request.urlopen(req, timeout=180))
                     break
                 except urllib.error.HTTPError as x:
                     err = 'busy (HTTP %d)' % x.code
                 except Exception as x:
                     err = 'no answer (%s)' % x
-        if raw is None:
-            return {'error': 'OpenStreetMap (Overpass) is %s; try again in a minute' % err}
-        by = {k: [] for k in KINDS}
-        seen = set()
-        for el in raw.get('elements', []):
-            la = el.get('lat', (el.get('center') or {}).get('lat'))
-            lo = el.get('lon', (el.get('center') or {}).get('lon'))
-            if la is None or (el['type'], el['id']) in seen:
-                continue
-            seen.add((el['type'], el['id']))
-            t = el.get('tags', {})
-            name = t.get('name') or t.get('callsign') or t.get('ref') or t.get('operator') or ''
-            pt = [round(la, 5), round(lo, 5), name[:80], _desc(t), '%s/%d' % (el['type'], el['id'])]
-            for k in _kinds_of(t):
-                by[k].append(pt)
-        d = {'by': by, 'truncated': len(seen) >= 8000}
+        finally:
+            _status['fetching'] = None
+    if raw is None:
+        _status['error'] = err
+        return 'OpenStreetMap (Overpass) is %s; retrying shortly' % err
+    _status['error'] = None
+    now = time.time()
+    by_tile = {k: {kk: [] for kk in KINDS} for k in _tiles_in(s, w, n, e)}
+    seen = set()
+    for el in raw.get('elements', []):
+        la = el.get('lat', (el.get('center') or {}).get('lat'))
+        lo = el.get('lon', (el.get('center') or {}).get('lon'))
+        if la is None or (el['type'], el['id']) in seen:
+            continue
+        seen.add((el['type'], el['id']))
+        tk = _tkey(la, lo)
+        if tk not in by_tile:
+            continue
+        t = el.get('tags', {})
+        name = t.get('name') or t.get('callsign') or t.get('ref') or t.get('operator') or ''
+        pt = [round(la, 5), round(lo, 5), name[:80], _desc(t), '%s/%d' % (el['type'], el['id'])]
+        for kind in _kinds_of(t):
+            by_tile[tk][kind].append(pt)
+    os.makedirs(TILE_DIR, exist_ok=True)
+    for k, by in by_tile.items():
         with _lock:
-            _cache[key] = (time.time(), d)
-        return d
-    finally:
-        with _lock:
-            _pending.pop(key, None)
-        ev.set()
+            _tiles[k] = (now, by)
+        try:
+            tmp = _tile_path(k) + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump({'t': now, 'by': by}, f)
+            os.replace(tmp, _tile_path(k))
+        except OSError:
+            pass
+    return None
+
+
+def _missing(keys):
+    return [k for k in keys if _get_tile(k) is None]
+
+
+def prefetch(s, w, n, e, ring=1):
+    """Queue the tiles of a view, plus `ring` tiles around it, for background loading."""
+    pad = ring * STEP
+    keys = _tiles_in(s, w, n, e)
+    if len(keys) > MAX_TILES:
+        return {'queued': 0, 'zoom_in': True}
+    near = [k for k in _tiles_in(s - pad, w - pad, n + pad, e + pad) if k not in keys]
+    add = [k for k in _missing(keys) + _missing(near) if k not in _queued]
+    with _wake:
+        for k in add:
+            _queue.append(k); _queued.add(k)
+        _wake.notify()
+    return {'queued': len(add), 'pending': len(_queued), 'fetching': _status['fetching'], 'error': _status['error']}
+
+
+def _worker():
+    """Background loader: takes queued tiles in rows of up to 6 (one query each), oldest view first."""
+    while True:
+        with _wake:
+            while not _queue:
+                _wake.wait()
+            first = _queue[0]
+            batch = [k for k in _queue if abs(k[0] - first[0]) < STEP * 2 - 1e-9 and abs(k[1] - first[1]) < STEP * 3 - 1e-9][:6]
+        batch = [k for k in batch if _get_tile(k) is None]
+        err = _fetch(batch) if batch else None
+        with _wake:
+            for k in batch or [first]:
+                if k in _queued:
+                    _queued.discard(k)
+                    try:
+                        _queue.remove(k)
+                    except ValueError:
+                        pass
+            if err:                                 # put them back and back off
+                for k in batch:
+                    _queue.append(k); _queued.add(k)
+        time.sleep(30 if err else 2)
+
+
+threading.Thread(target=_worker, daemon=True).start()
 
 
 def features(kind, s, w, n, e):
     if kind not in KINDS:
         return {'error': 'unknown layer'}
-    s, w, n, e = _snap(s, w, n, e)
-    if (n - s) * (e - w) > MAX_AREA_DEG2:
+    keys = _tiles_in(s, w, n, e)
+    if len(keys) > MAX_TILES:
         return {'zoom_in': True, 'label': KINDS[kind][0]}
-    a = _area(s, w, n, e)
-    if 'error' in a:
-        return a
-    return {'label': KINDS[kind][0], 'bbox': [s, w, n, e], 'points': a['by'][kind], 'truncated': a['truncated']}
+    miss = _missing(keys)
+    if miss:                                        # load what's in view now (the queue does the rest)
+        err = _fetch(miss)
+        if err and _missing(keys) == miss:
+            return {'error': err}
+    pts = []
+    for k in keys:
+        pts += (_get_tile(k) or {}).get(kind, [])
+    return {'label': KINDS[kind][0], 'bbox': list(_snap(s, w, n, e)), 'points': pts, 'truncated': False}
 
 
 if __name__ == '__main__':

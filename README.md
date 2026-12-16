@@ -234,8 +234,15 @@ frequency or callsign where mapped, and a link to the OpenStreetMap object.
 Only what volunteers have mapped appears: big masts, airports and public services are well covered, cell
 sites patchily. Ham radio stays at clubs and repeaters on purpose; individual licensees' home addresses
 aren't plotted (the PSK Reporter and WSPR layers show active stations by grid square instead). Each area
-is cached for a day; the first load can take up to a minute, and when the public servers are busy the
-page retries every 30 s.
+is saved on disk in `data/osm/` as half-degree tiles for 30 days, so it survives restarts. The server
+also loads the area you're looking at, and the tiles around it, in the background whether or not the layers
+are on, so ticking a layer is usually instant (a cached area loads in about 0.1 s). A brand-new area can
+still take a minute or two when OpenStreetMap's public servers are busy; the page retries on its own.
+
+**Streams never give up.** A dropped or stalled stream reconnects to the same receiver, frequency, mode
+and waterfall view. After 3 failed tries it moves to the nearest other receiver that covers the frequency
+(the failing one is skipped for 10 minutes). If the local server itself is down, for example while it
+restarts, the page waits for it and reconnects as soon as it's back.
 
 ### CW
 In CW mode the dial shows the frequency of the carrier you hear. The receiver itself is tuned 500 Hz below

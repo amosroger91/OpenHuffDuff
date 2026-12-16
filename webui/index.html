@@ -611,7 +611,7 @@ async function listen(r, opts = {}) {
   $('#rxName').textContent = r.name; $('#rxSub').textContent = `${r.host}:${r.port} · ${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}`;
   $('#kiwiLink').style.display = ''; renderVFO(); freqInfoSoon(true);
   $('#power').classList.add('on'); $('#power').textContent = '⏻ On';
-  if (opts.resume) status(`Reconnecting to ${r.name.slice(0, 40)}… (try ${rc.audioTries} of ${RC_MAX})`);
+  if (opts.resume) status(`Reconnecting to ${r.name.slice(0, 40)}…`);
   else { status('Connecting…'); wfMsg('Connecting…'); }
   if (!audio.ac) {
     audio.ac = new AudioContext();
@@ -659,29 +659,46 @@ async function listen(r, opts = {}) {
   } catch (e) {}
   if (gen === audio.gen) { audio.live = false; audioLost(r, gen, audio.stalled ? 'Audio stalled' : 'Stream dropped'); }
 }
-// ---------------- auto-reconnect: same receiver, frequency, mode and waterfall view
-const RC_MAX = 6, RC_DELAY = [2, 4, 8, 15, 30, 30];
-const rc = {audioTries: 0, wfTries: 0, audioTimer: null, wfTimer: null};
-function audioLost(r, gen, why) {
+// ---------------- auto-reconnect: never give up. Same receiver, frequency, mode and waterfall view;
+// after RC_SWITCH failed tries on one receiver, move to the nearest other receiver that covers the
+// frequency. While the local server itself is down (e.g. restarting) just keep waiting for it.
+const RC_MAX = 6, RC_SWITCH = 3, RC_DELAY = [2, 4, 8, 15];
+const rc = {audioTries: 0, wfTries: 0, audioTimer: null, wfTimer: null, failed: new Map()};
+const serverUp = () => fetch('/api/infra/prefetch?bbox=0,0,0,0', {cache: 'no-store'}).then(() => true, () => false);
+function nextReceiver(r) {
+  const now = Date.now();
+  return RX.filter(x => key(x) !== key(r) && canListen(x) && !(rc.failed.get(key(x)) > now))
+           .sort((a, b) => gc(r, a) - gc(r, b))[0];
+}
+async function audioLost(r, gen, why) {
   audio.stalled = false; audio.live = false; meter.target = -127;
   if (gen !== audio.gen || !st.rx || key(st.rx) !== key(r)) return;
-  if (rc.audioTries >= RC_MAX) {
-    stopStreams(true);
-    status(`Lost ${r.name.slice(0, 40)} after ${RC_MAX} reconnect tries: ${why}`, true);
-    wfMsg(`Lost the connection to this receiver (${why}). Press ▶ Listen to try again, or pick another receiver.`);
+  clearTimeout(rc.audioTimer);
+  if (!(await serverUp())) {                              // our own server is down: wait for it, don't blame the receiver
+    status('Local server not answering: reconnecting as soon as it is back…', true); wfMsg('Waiting for the local server…');
+    rc.audioTimer = setTimeout(() => { if (gen === audio.gen && st.rx && key(st.rx) === key(r)) listen(r, {resume: true}); }, 3000);
     return;
   }
-  const d = RC_DELAY[rc.audioTries++];
-  status(`${why}: reconnecting in ${d} s (try ${rc.audioTries} of ${RC_MAX})`, true);
+  if (rc.audioTries >= RC_SWITCH) {                       // this receiver keeps failing: move to the nearest other one
+    rc.failed.set(key(r), Date.now() + 10 * 60000);
+    const n = nextReceiver(r);
+    if (n) {
+      status(`${r.name.slice(0, 30)} keeps dropping (${why}): switching to ${n.name.slice(0, 40)}, ${Math.round(gc(r, n))} km away`, true);
+      wfMsg(`Switching to the nearest other receiver: ${n.name.slice(0, 50)}…`);
+      rc.audioTries = 0;
+      listen(n, {resume: true});
+      return;
+    }
+  }
+  const d = RC_DELAY[Math.min(rc.audioTries++, RC_DELAY.length - 1)];
+  status(`${why}: reconnecting in ${d} s…`, true);
   wfMsg(`${why}. Reconnecting in ${d} s…`);
-  clearTimeout(rc.audioTimer);
   rc.audioTimer = setTimeout(() => { if (gen === audio.gen && st.rx && key(st.rx) === key(r)) listen(r, {resume: true}); }, d * 1000);
 }
 function wfLost(gen, why) {
   wf.stalled = false; wf.live = false;
   if (gen !== audio.gen || !audio.live) return;          // audio is reconnecting both, or we stopped
-  if (rc.wfTries >= RC_MAX) { wfMsg(`Waterfall lost (${why}); audio continues. Press ⌖ to try again.`); return; }
-  const d = RC_DELAY[rc.wfTries++], v = wf.view ? {cf: wf.view.start + wf.view.span / 2, zoom: wf.view.zoom} : null;
+  const d = RC_DELAY[Math.min(rc.wfTries++, RC_DELAY.length - 1)], v = wf.view ? {cf: wf.view.start + wf.view.span / 2, zoom: wf.view.zoom} : null;
   wfMsg(`Waterfall ${why.toLowerCase()}: reconnecting in ${d} s…`);
   clearTimeout(rc.wfTimer);
   rc.wfTimer = setTimeout(() => { if (gen === audio.gen && audio.live) startWaterfall(gen, v); }, d * 1000);
@@ -1485,6 +1502,9 @@ for (const [kind, name, col] of INFRA) {
 let infraTimer = null;
 function infraNote(m) { propNote(m); }
 map.on('moveend', () => { clearTimeout(infraTimer); infraTimer = setTimeout(() => {
+  // always load the area in view (and around it) in the background, so ticking a layer is instant
+  const b = map.getBounds();
+  fetch('/api/infra/prefetch?bbox=' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(3)).join(',')).catch(() => {});
   for (const l of Object.values(PROP)) if (l._kind && map.hasLayer(l)) l._load(); }, 700); });
 const layersCtl = L.control.layers(null, PROP, {collapsed: true, position: 'topright'}).addTo(map);
 const propBox = L.control({position: 'topright'});

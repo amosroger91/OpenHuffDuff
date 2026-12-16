@@ -502,6 +502,12 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == '/api/tzloc':                # rough location from the browser's time zone, computed locally
                 ll = propagation.tz_location(q.get('tz', ''))
                 return self._json(dict(lat=ll[0], lon=ll[1]) if ll else {'error': 'unknown time zone'}, 200 if ll else 404)
+            if u.path == '/api/infra/prefetch':
+                try:
+                    bb = [float(x) for x in q.get('bbox', '').split(',')]
+                    return self._json(infra.prefetch(*bb))
+                except ValueError:
+                    return self._json({'error': 'bad bbox'}, 400)
             if u.path == '/api/infra':
                 try:
                     bb = [float(x) for x in q.get('bbox', '').split(',')]
