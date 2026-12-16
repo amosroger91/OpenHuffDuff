@@ -31,7 +31,7 @@ DATA = os.path.join(HERE, 'data')
 EIBI = 'http://www.eibispace.de/dx/'
 REFS = 'https://raw.githubusercontent.com/jks-prv/Beagle_SDR_GPS/master/web/extensions/TDoA/refs.cjson'
 MAX_AGE = 7 * 86400
-UA = {'User-Agent': 'kiwitdoa/1.0'}
+UA = {'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'}
 
 def utcnow():
     return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)

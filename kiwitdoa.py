@@ -28,7 +28,7 @@ R_EARTH = 6371.0             # km
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIWICLIENT = os.path.join(HERE, 'vendor', 'kiwiclient')
 LIST_URL = 'http://rx.linkfanel.net/kiwisdr_com.js'   # mirror of the kiwisdr.com/public list
-USER_NAME = 'kiwitdoa'
+USER_NAME = 'OpenHuffDuff'
 
 
 # ----------------------------------------------------------------------------- geometry
@@ -79,7 +79,7 @@ def path_km(ground, model='ground', height=300.0, hop_max=4000.0):
 # ----------------------------------------------------------------------------- receiver list
 
 def fetch_receivers(url=LIST_URL, timeout=30):
-    req = urllib.request.Request(url, headers={'User-Agent': 'kiwitdoa/1.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         s = r.read().decode('utf-8', 'replace')
     s = s[s.index('['):s.rindex(']') + 1]

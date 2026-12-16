@@ -19,7 +19,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 CTY_URL = 'https://www.country-files.com/cty/cty.dat'
 CTY_PATH = os.path.join(HERE, 'data', 'cty.dat')
-UA = {'User-Agent': 'kiwitdoa/1.0 (local SDR tool)'}
+UA = {'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'}
 
 # prefix (1-2 chars, at least one letter, or a digit+letter) + digit + 1-4 letter suffix, optional /portable
 _CORE = r'(?:[A-Z]{1,2}|[0-9][A-Z]|[A-Z][0-9])[0-9][A-Z]{1,4}'

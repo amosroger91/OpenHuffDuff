@@ -1,6 +1,6 @@
 <p align="center"><img src="webui/tesla.webp" width="120" alt=""></p>
 
-<h1 align="center">FrequencyScanner</h1>
+<h1 align="center">OpenHuffDuff</h1>
 
 <p align="center"><i>"If you want to find the secrets of the universe, think in terms of energy, frequency and vibration."</i><br>Nikola Tesla</p>
 
@@ -17,6 +17,38 @@ http://localhost:8090/.
 *Listening to the BBC World Service on 5975 kHz through a receiver in the Netherlands. The waterfall shows
 the 49 m broadcast band with every scheduled station labelled; the side panel says what the band is for and
 who's on air; the dashed line runs to the transmitter at A'Seela, Oman.*
+
+## Why "Huff-Duff"
+
+<img align="right" width="300" src="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/HMS_Belfast_-_Huff_Duff.jpg/500px-HMS_Belfast_-_Huff_Duff.jpg" alt="Wartime HF/DF receiver aboard HMS Belfast, with its round cathode-ray bearing display">
+
+**HF/DF** stands for *high-frequency direction finding*, and sailors pronounced it "Huff-Duff". It was the
+craft of working out where a shortwave transmitter is from its signal alone.
+
+The technique began with weather research. In the 1920s Robert Watson-Watt, later famous for radar, and his
+colleagues at Britain's Radio Research Station built direction finders that showed the bearing of a signal
+instantly on a cathode-ray tube. They used them to track the radio crackle of distant thunderstorms. Older
+direction finders needed an operator to swing a loop antenna slowly until the signal faded. A tube display
+could catch a signal lasting only a second or two.
+
+That mattered in the Second World War. In the Battle of the Atlantic, German U-boats hunted convoys in groups
+and coordinated by short radio reports to their headquarters. The German navy assumed the messages were too
+brief to be located. Britain and the United States built chains of shore listening stations whose crossed
+bearings fixed a U-boat's position across an ocean. They also put Huff-Duff sets on convoy escorts. Their
+characteristic antenna sat at the top of the mast, and they gave an instant bearing on any U-boat
+transmitting nearby, so an escort could steam straight down the bearing. Huff-Duff is counted, alongside
+codebreaking, radar and long-range aircraft, among the tools that turned that battle. The receiver pictured
+is preserved aboard the cruiser HMS Belfast in London.
+
+After the war, direction finding grew into huge circular antenna arrays and worldwide networks. It became
+part of signals intelligence, search and rescue, and spectrum monitoring, mostly in the hands of
+governments. **OpenHuffDuff** does the same job with open tools and volunteer receivers. It doesn't take
+bearings from one place. It uses the *time difference of arrival* between GPS-timed receivers scattered
+around the world, and anyone with a browser can use it.
+
+<sub>Photo: Rémi Kaupp, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), via
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:HMS_Belfast_-_Huff_Duff.jpg).</sub>
+<br clear="right">
 
 ## What it does
 
@@ -363,6 +395,6 @@ where something else is stronger than the listed station.
 Public KiwiSDRs are run by volunteers and allow only a few simultaneous users. Keep recordings short
 (the 30 s default is plenty), don't loop or automate mass recording, and respect owners who disable
 TDoA. `list`/`--pick` already skip those receivers and full ones. Connections identify themselves
-as `kiwitdoa`.
+as `OpenHuffDuff`.
 
 The receiver list comes from `rx.linkfanel.net`, a public mirror of the kiwisdr.com list.

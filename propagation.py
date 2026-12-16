@@ -14,7 +14,7 @@ import time
 import urllib.parse
 import urllib.request
 
-UA = {'User-Agent': 'kiwitdoa/1.0 (local SDR tool)'}
+UA = {'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'}
 _cache, _lock = {}, threading.Lock()
 
 
