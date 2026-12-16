@@ -412,6 +412,14 @@ results worse, so it stays off.
 
 ## Robustness built in (from testing on real KiwiSDR data)
 
+- **Receivers hearing a different path are left out.** A receiver that is consistently late on every pair
+  (a longer hop, scatter from a skip-zone receiver) still passes the triangle checks, because its delays
+  add up around every triangle. When the fit is very poor or lands far from every receiver, each receiver
+  is left out in turn and the clearly better fit is kept. On a live WWCR recording this removed a receiver
+  ~500 km from Nashville running ~6 ms late and moved the fix from the far side of the globe to 385 km
+  (with only 4 receivers left). It doesn't fire on ordinary imperfect fits, so the 10 saved validation
+  recordings are unchanged.
+
 - The first IQ block of a recording carries a zero timestamp; it is dropped.
 - Receivers can lose GPS mid-recording and then **jump their clock** when the fix returns (seen live:
   a 10 s jump). Each file's stamps are checked against the PC clock at the time the file was written.

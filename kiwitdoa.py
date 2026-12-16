@@ -932,20 +932,62 @@ def solve(args):
         cands.sort(key=lambda c: (c[2] + prior(c), mean_km(c)))
         return cost, cands[:3]
 
-    results = {m: locate(m) for m in models}
-    if len(models) > 1:
-        print()
-        for m in models:
-            c = results[m][1][0]
-            print('model %-6s -> %.3f, %.3f  cost %.2f' % (m, c[0], c[1], c[2]))
-    # simplest model that fits: a later (more complex) one only when it fits clearly better
-    model = models[0]
-    for m in models[1:]:
-        if results[m][1] and results[m][1][0][2] < results[model][1][0][2] - 1:
-            model = m
-    cost, cands = results[model]
-    cands = [c for c in cands if c[2] < 1e5]
+    def far_km(c):
+        return float(np.mean([ground_km(c[0], c[1], rlat[k], rlon[k]) for k in used]))
+
+    def score(c):
+        # what the candidate ranking uses: misfit plus the far-from-every-receiver penalty
+        return c[2] + max(0.0, (far_km(c) - 5000.0) / 1500.0) ** 2
+
+    def fit_all(quiet=False):
+        results = {m: locate(m) for m in models}
+        if len(models) > 1 and not quiet:
+            print()
+            for m in models:
+                c = results[m][1][0]
+                print('model %-6s -> %.3f, %.3f  cost %.2f' % (m, c[0], c[1], c[2]))
+        # simplest model that fits: a later (more complex) one only when it fits clearly better
+        model = models[0]
+        for m in models[1:]:
+            if results[m][1] and results[m][1][0][2] < results[model][1][0][2] - 1:
+                model = m
+        cost, cands = results[model]
+        return model, cost, [c for c in cands if c[2] < 1e5]
+
+    model, cost, cands = fit_all()
     best = cands[0]
+
+    # Bad receivers. A receiver that consistently hears a different path (a longer hop, the long way
+    # round, a skip-zone scatter) is late or early on all its pairs by the same amount. Its delays still
+    # add up around every triangle, so the pair checks pass it; only the position fit shows it. While
+    # the fit is very poor, or lands far from every receiver, try leaving out each receiver in turn and keep
+    # the result if it is clearly better. At least 3 receivers stay.
+    while (score(best) > 40 or far_km(best) > 5000) and len(used) >= 4:
+        keep = (pairs, used)
+        trials = []
+        for k in sorted(used):
+            trial = [p for p in keep[0] if k not in (p['i'], p['j'])]
+            t_used = {p['i'] for p in trial} | {p['j'] for p in trial}
+            if len(trial) < 3 or len(t_used) < 3:
+                continue
+            pairs, used = trial, t_used
+            t_model, t_cost, t_cands = fit_all(quiet=True)
+            if t_cands:
+                trials.append((score(t_cands[0]), k, trial, t_used, t_model, t_cost, t_cands))
+            pairs, used = keep
+        if not trials:
+            break
+        trials.sort(key=lambda t: t[0])
+        t_score, k, trial, t_used, t_model, t_cost, t_cands = trials[0]
+        if not (t_score < score(best) / 3 and t_score < 10):
+            break
+        print('left out %s: without it the fit improves from %.1f to %.1f (it is likely hearing a different '
+              'path)' % (rx[k]['name'], score(best), t_score))
+        for p in keep[0]:
+            if k in (p['i'], p['j']):
+                p['ok'], p['why'] = False, ' (receiver left out)'
+        pairs, used, model, cost, cands = trial, t_used, t_model, t_cost, t_cands
+        best = cands[0]
     d_best = predicted_delays(rlat, rlon, np.array(best[0]), np.array(best[1]), model, args.height)
 
     # Outliers. One bad pair (a chance peak, a receiver hearing a different station or path) can drag the
