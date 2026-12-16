@@ -405,8 +405,22 @@ was bad (one receiver ~500 km from Nashville heard it poorly, and the fix landed
 globe). Used as a reference it fit its own known site to only 1.8 ms and pushed WRMI to 793 km. So a
 reference is now refused when it fits its own site worse than `--ref-max-rms` (0.3 ms by default).
 
-So far: calibration helped both times its reference was clean, and the guard stops a bad reference
-from doing harm. Still experimental and off by default until more runs back it up.
+**In the web UI: ⚖ Calibrate**, next to ◎ Locate (remembered between visits, off by default). After the
+target recording it picks a known broadcaster on air now from the schedule (exact site, alone within
+5 kHz, not at a site listed on the target frequency, not SSB, 300+ km from every receiver, close to the
+search area and frequency), waits 60 s, records it on the same receivers, and solves with it. The result
+says which station calibrated it, or why it didn't. It adds about 1.5 minutes.
+
+Calibration is skipped, with the reason shown, when no suitable station is on air, the reference
+recording fails, the reference fits its own site worse than 0.3 ms, or it covers fewer than 4 of the
+receivers (mixing corrected and uncorrected pairs did more harm than good).
+
+Third live test, from the page (WWCR 13845 kHz, reference WTWW 9930 kHz): 3 of 6 receivers (all on the
+proxy.kiwisdr.com relay) refused the second connection. Calibrating the remaining few made the fix
+worse (21 km -> 41 km), which is why that case now falls back to the uncalibrated 21 km.
+
+Tally so far: helped twice (one 3-receiver test), hurt twice before the guards existed, which the guards
+now catch. Not enough evidence to turn it on by default.
 Weighting pairs by the scatter of their per-window delays (`--weights chunk`) was tested and made
 results worse, so it stays off.
 

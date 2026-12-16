@@ -278,6 +278,8 @@ class Job:
             v = snr.get('%s:%d' % (r['host'], r['port']))
             self.log.append('  %-40s %s' % ('%s:%d' % (r['host'], r['port']), '%5.1f dB' % v if v is not None else 'no data'))
         chosen = kiwitdoa.pick_heard(pool, snr, 6, c)
+        P['rx_pos'] = [(r['lat'], r['lon']) for r in chosen]
+        self.center = c
         if len(chosen) < 3:
             raise RuntimeError('only %d receivers hear this signal clearly (need 3). Try a stronger signal or '
                                'another time of day.' % len(chosen))
@@ -291,6 +293,40 @@ class Job:
             time.sleep(1)
         self.progress = ''
 
+    def _record_reference(self):
+        """Calibration: a known broadcaster on air now, recorded on the same receivers right after the
+        target, so the solver can measure each receiver's path error on a known site and subtract it.
+        Returns the reference (also saved to reference.json), or None to solve without calibration."""
+        P = self.params
+        center = getattr(self, 'center', None) or P.get('center')
+        if not center:
+            self.log.append('calibration: needs automatic receiver choice; skipped')
+            return None
+        pos = P.get('rx_pos') or []
+        refs = stations.DB.references(center, P['freq'], rx=pos)
+        if not refs:
+            self.log.append('calibration: no known transmitter on air now suits these receivers; skipped')
+            return None
+        ref = refs[0]
+        P['reference'] = ref
+        self.log.append('calibration: reference %s on %.1f kHz at %s (%d km from the search centre)' % (
+            ref['station'], ref['khz'], ref['site'], ref['dist_km']))
+        self.status = 'waiting'
+        for k in range(60, 0, -1):        # the target connections must close first (one per address)
+            self._check()
+            self.progress = 'waiting %d s before the calibration recording' % k
+            time.sleep(1)
+        self.status = 'calibrating'
+        rd = os.path.join(self.dir, 'ref')
+        rc = self._sh(['record', '--freq', '%.3f' % ref['khz'], '--rx', ','.join(P['rx']),
+                       '--seconds', str(P['seconds']), '--bw', str(P['bw']), '--out', rd])
+        self._check()
+        if rc != 0 or not glob.glob(os.path.join(rd, '*.wav')):
+            self.log.append('calibration: reference recording failed; solving without it')
+            return None
+        json.dump(ref, open(os.path.join(self.dir, 'reference.json'), 'w'), indent=1)
+        return ref
+
     def _run(self):
         P = self.params
         try:
@@ -301,9 +337,12 @@ class Job:
                            '--seconds', str(P['seconds']), '--bw', str(P['bw']), '--out', self.dir])
             if rc != 0:
                 raise RuntimeError('recording failed (exit %d)' % rc)
+            ref = self._record_reference() if P.get('calibrate') else None
             self.status = 'solving'
             self.progress = ''
             args = ['solve', self.dir, '--lp', str(P['lp'])]
+            if ref:
+                args += ['--ref', os.path.join(self.dir, 'ref'), '--ref-site', '%.5f,%.5f' % (ref['lat'], ref['lon'])]
             if P.get('within'):
                 args += ['--within', P['within']]
             if P.get('model'):
@@ -485,7 +524,7 @@ class Handler(BaseHTTPRequestHandler):
                 jobs = sorted(_jobs.values(), key=lambda j: j.started, reverse=True)
                 past = [os.path.basename(os.path.dirname(f))
                         for f in sorted(glob.glob(os.path.join(RUNS, '*', 'result.json')), reverse=True)]
-                return self._json(dict(active=[j.id for j in jobs if j.status in ('queued', 'probing', 'waiting', 'recording', 'solving')],
+                return self._json(dict(active=[j.id for j in jobs if j.status in ('queued', 'probing', 'waiting', 'recording', 'calibrating', 'solving')],
                                        runs=past))
             m = re.match(r'^/api/tdoa/([\w\-]+)$', u.path)
             if m:
@@ -570,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _start_tdoa(self, b):
         with _lock:
-            if any(j.status in ('queued', 'probing', 'waiting', 'recording', 'solving') for j in _jobs.values()):
+            if any(j.status in ('queued', 'probing', 'waiting', 'recording', 'calibrating', 'solving') for j in _jobs.values()):
                 return self._json({'error': 'a triangulation is already running'}, 409)
         freq = float(b['freq'])
         if not 0 < freq <= 32000:
@@ -580,7 +619,8 @@ class Handler(BaseHTTPRequestHandler):
             if not (-90 <= la <= 90 and -180 <= lo <= 360):
                 raise ValueError('bad centre')
             params = dict(freq=freq, center=(la, lo), rx=[], seconds=30, bw=10000,
-                          lp=float(min(10000, max(0, float(b.get('lp', 3500))))), model='auto')
+                          lp=float(min(10000, max(0, float(b.get('lp', 3500))))), model='auto',
+                          calibrate=bool(b.get('calibrate')))
             j = Job(params)
             _jobs[j.id] = j
             return self._json({'id': j.id})

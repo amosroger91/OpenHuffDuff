@@ -464,6 +464,38 @@ class Stations:
         out.sort(key=lambda x: x['khz'])
         return out[:limit]
 
+    def references(self, center, khz, rx=(), t=None, limit=5):
+        """Known transmitters on air now that can calibrate a Locate run: broadcasters at an exact site,
+        alone within 5 kHz (so the receivers can't time a neighbour by mistake), not at a site already
+        listed on the target frequency, not single-sideband, at least 300 km from every receiver, ranked by closeness to center (similar paths)
+        and to the target frequency (similar ionospheric refraction)."""
+        self.ensure()
+        t = t or utcnow()
+        live = [e for e in self.entries if 2300 <= e['khz'] <= 26100 and on_air(e, t)]
+        # sites already listed on the target frequency: calibrating on them would hide a wrong fix
+        own = {o['site'].get('name') for o in live if abs(o['khz'] - khz) <= 5}
+        out, seen = [], set()
+        for e in live:
+            s = e['site']
+            if (e['kind'] != 'broadcast' or not s.get('exact') or s.get('lat') is None or abs(e['khz'] - khz) < 20
+                    or s.get('name') in own or re.search(r'\b(USB|LSB)\b', e['station'])):
+                continue
+            key = (round(e['khz'], 1), s.get('name'))
+            if key in seen:
+                continue
+            seen.add(key)
+            near = [o for o in live if abs(o['khz'] - e['khz']) <= 5]
+            if any(o['site'].get('name') != s.get('name') for o in near):
+                continue
+            if any(gc_km(r[0], r[1], s['lat'], s['lon']) < 300 for r in rx):
+                continue
+            d = gc_km(center[0], center[1], s['lat'], s['lon'])
+            score = d / 1000.0 + 2.0 * abs(math.log(e['khz'] / khz))
+            out.append((score, dict(khz=e['khz'], station=e['station'], site=s.get('name'),
+                                    lat=s['lat'], lon=s['lon'], dist_km=round(d))))
+        out.sort(key=lambda x: x[0])
+        return [o for _, o in out[:limit]]
+
     def search(self, q, t=None, limit=80):
         self.ensure()
         t = t or utcnow()

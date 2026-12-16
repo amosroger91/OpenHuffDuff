@@ -854,11 +854,18 @@ def solve(args):
                 if p['a'] in covered and p['b'] in covered:
                     p['corr'] = {m: calib[m][0][p['a']] - calib[m][0][p['b']] for m in models}
             unc = [p for p in pairs if 'corr' not in p]
-            if unc and len({q['i'] for q in pairs if 'corr' in q} | {q['j'] for q in pairs if 'corr' in q}) >= 4:
+            ncov = len({q['i'] for q in pairs if 'corr' in q} | {q['j'] for q in pairs if 'corr' in q})
+            if unc and ncov >= 4:
                 for p in unc:
                     p['ok'], p['why'] = False, ' (not in reference)'
                 pairs = [p for p in pairs if 'corr' in p]
                 print('  left out %d pair(s) with a receiver the reference could not calibrate' % len(unc))
+            elif unc:
+                # mixing corrected and uncorrected delays does more harm than good: don't calibrate
+                print('! reference covers only %d of the receivers: not enough to calibrate, solving without it' % ncov)
+                for p in allp:
+                    p.pop('corr', None)
+                calib = {}
 
     # receivers that share nothing with anyone probably aren't hearing the signal
     deaf = [r['name'] for k, r in enumerate(rx)
