@@ -519,9 +519,27 @@ def correlate_pair(a, b, fs, maxlag_s, seg_s=2.0, fmax=1.0, fstep=0.05):
     tol = max(2, int(round(0.25e-3 * fs)))
     agree = np.abs(lags_w - lag) <= tol
     spread = float(np.std(lags_w[agree]) / fs * 1e3) if agree.sum() > 1 else None
+    # Each agreeing window's own delay to a fraction of a sample, then a robust spread (MAD) of those:
+    # how far the overall delay can be trusted. Windows that wander (fading, a second path taking over)
+    # give a wide spread and the pair counts less in the fit.
+    sigma = None
+    if agree.sum() >= 3:
+        # parabola through each window's integer-lag peak and its neighbours (cheap; plenty to
+        # measure how much the windows scatter)
+        pw = per[agree]
+        kk = np.argmax(pw, axis=1)
+        sub = (kk - maxlag).astype(float)
+        inner = (kk > 0) & (kk < pw.shape[1] - 1)
+        rows = np.flatnonzero(inner)
+        y0, y1, y2 = pw[rows, kk[rows] - 1], pw[rows, kk[rows]], pw[rows, kk[rows] + 1]
+        den = y0 - 2 * y1 + y2
+        sub[rows] += np.where(den != 0, 0.5 * (y0 - y2) / np.where(den != 0, den, 1), 0)
+        mad = float(np.median(np.abs(sub - np.median(sub))))
+        sigma = max(1.4826 * mad, 0.25) / fs / math.sqrt(len(sub))   # floor: a quarter sample per window
     return dict(tdoa_s=tau_hat / fs, rho=rho, psr=psr, df_hz=float(df),
                 halfwidth_ms=1e3 * hw / fs, at_edge=abs(lag) >= maxlag - 2,
-                agree=float(agree.mean()), nwin=int(nseg), spread_ms=spread)
+                agree=float(agree.mean()), nwin=int(nseg), spread_ms=spread,
+                sigma_ms=1e3 * sigma if sigma is not None else None)
 
 
 # ----------------------------------------------------------------------------- solver
@@ -535,15 +553,85 @@ def pair_weight(p):
     """Trust in a pair's delay, 0.1..1, from how sharply its correlation peak stands out (as the
     KiwiSDR TDoA code weights by peak height and GRGN by quality). A barely-there peak (psr ~1.5)
     counts about a tenth of a clear one (psr >= 5): such pairs are where a receiver hears a different
-    path or mode, and they used to drag the whole fit."""
+    path or mode, and they used to drag the whole fit. With --weights chunk, set_chunk_weights() has
+    stored a weight from the spread of the per-window delays instead."""
+    if 'w' in p:
+        return p['w']
     return float(np.clip((min(p.get('psr', 5.0), 50.0) - 1.0) / 4.0, 0.1, 1.0))
+
+
+def tdoa_m(p, model):
+    """A pair's measured delay, minus the reference-transmitter correction for this model (if any)."""
+    return p['tdoa_s'] - p.get('corr', {}).get(model, 0.0)
+
+
+def reference_biases(rrx, rallp, site, models, height):
+    """Per-receiver delay offsets measured on a transmitter at a known site.
+
+    For every accepted pair of the reference recording, measured minus predicted delay is b_i - b_j.
+    Least squares (weighted, with the offsets summing to zero) gives one offset per receiver: what the
+    model gets wrong on that receiver's path (ionospheric height, tilt, extra hop) plus any timing
+    error. Only receivers linked by accepted pairs get an offset. Returns {model: ({name: s}, rms_s)}."""
+    ok = [p for p in rallp if p['ok']]
+    if len(ok) < 2:
+        return {}
+    # largest connected group of receivers
+    adj = {}
+    for p in ok:
+        adj.setdefault(p['i'], set()).add(p['j']); adj.setdefault(p['j'], set()).add(p['i'])
+    seen, best = set(), set()
+    for n in adj:
+        if n in seen:
+            continue
+        comp, todo = set(), [n]
+        while todo:
+            k = todo.pop()
+            if k not in comp:
+                comp.add(k); todo.extend(adj[k] - comp)
+        seen |= comp
+        if len(comp) > len(best):
+            best = comp
+    if len(best) < 3:
+        return {}
+    idx = sorted(best)
+    col = {k: c for c, k in enumerate(idx)}
+    ok = [p for p in ok if p['i'] in col and p['j'] in col]
+    lat = np.array([rrx[k]['lat'] for k in idx]); lon = np.array([rrx[k]['lon'] for k in idx])
+    out = {}
+    for m in models:
+        d = predicted_delays(lat, lon, np.array(site[0]), np.array(site[1]), m, height)
+        A = np.zeros((len(ok) + 1, len(idx))); y = np.zeros(len(ok) + 1); w = np.ones(len(ok) + 1)
+        for r, p in enumerate(ok):
+            A[r, col[p['i']]], A[r, col[p['j']]] = 1.0, -1.0
+            y[r] = p['tdoa_s'] - (d[col[p['i']]] - d[col[p['j']]])
+            w[r] = math.sqrt(pair_weight(p))
+        A[-1, :] = 1.0; w[-1] = 10.0                       # offsets sum to zero
+        b = np.linalg.lstsq(A * w[:, None], y * w, rcond=None)[0]
+        rms = float(np.sqrt(np.mean((A[:-1] @ b - y[:-1]) ** 2)))
+        out[m] = ({rrx[k]['name']: float(b[col[k]]) for k in idx}, rms)
+    return out
+
+
+def set_chunk_weights(pairs, floor_ms):
+    """Inverse-variance weights from each pair's per-window delay spread plus a floor for what the
+    windows can't show (ionospheric path error common to the whole recording). Normalised to mean 1 so
+    costs stay on the same scale as with uniform weights. Pairs without a spread get the median weight."""
+    iv = [1.0 / (floor_ms ** 2 + p['sigma_ms'] ** 2) if p.get('sigma_ms') is not None else None for p in pairs]
+    known = [v for v in iv if v is not None]
+    if not known:
+        return
+    med = float(np.median(known))
+    iv = [med if v is None else v for v in iv]
+    mean = float(np.mean(iv))
+    for p, v in zip(pairs, iv):
+        p['w'] = v / mean
 
 
 def cost_map(pairs, rx_lat, rx_lon, lat, lon, sigma_s, model, height):
     d = predicted_delays(rx_lat, rx_lon, lat, lon, model, height)
     cost = np.zeros(np.broadcast(lat, lon).shape)
     for p in pairs:
-        cost += pair_weight(p) * ((p['tdoa_s'] - (d[p['i']] - d[p['j']])) / sigma_s) ** 2
+        cost += pair_weight(p) * ((tdoa_m(p, model) - (d[p['i']] - d[p['j']])) / sigma_s) ** 2
     nrx = len({p['i'] for p in pairs} | {p['j'] for p in pairs})
     return cost * (nrx - 1) / len(pairs)       # all-pairs are redundant; scale to N-1 dof
 
@@ -685,7 +773,8 @@ def solve(args):
                 return r['psr'] >= args.min_psr or consistent
             # auto: cheapest first (envelope: no frequency search), escalate only when it isn't clearly good
             tries = []
-            order = {'auto': ['env', 'iq', 'wht'], 'iq': ['iq'], 'env': ['env'], 'wht': ['wht']}[args.corr]
+            order = {'auto': ['env', 'iq', 'wht'], 'iqfirst': ['iq', 'env', 'wht'],
+                     'iq': ['iq'], 'env': ['env'], 'wht': ['wht']}[args.corr]
             for m in order:
                 sig, fm = {'iq': ('y', args.fmax), 'env': ('e', 0), 'wht': ('w', args.fmax)}[m]
                 tries.append((m, correlate_pair(rx[i][sig], rx[j][sig], fs, maxlag, args.seg, fm)))
@@ -728,6 +817,43 @@ def solve(args):
             res['a'][:32], res['b'][:32], 1e3 * res['tdoa_s'], res['rho'], res['psr'], 100 * res.get('agree', 0),
             res['df_hz'], res.get('method', 'iq'), ('yes' + res['why']) if res['ok'] else 'no' + (' (edge)' if res['at_edge'] else '')))
     pairs = [p for p in allp if p['ok']]
+    if args.weights == 'chunk':
+        set_chunk_weights(pairs, args.floor_ms)
+    if getattr(args, 'measure_only', False):
+        return rx, allp
+
+    models = ['ground', 'sky', 'mixed'] if args.model == 'auto' else [args.model]
+    calib = None
+    if args.ref:
+        import copy
+        ra = copy.copy(args)
+        ra.dir, ra.ref, ra.measure_only, ra.truth = args.ref, None, True, None
+        print('\n--- reference recording %s' % args.ref)
+        site = tuple(float(x) for x in args.ref_site.split(','))
+        try:
+            rrx, rallp = solve(ra)
+            calib = reference_biases(rrx, rallp, site, models, args.height)
+        except SystemExit as e:
+            print('! reference recording unusable: %s' % e)
+            calib = {}
+        if not calib:
+            print('! reference: too few agreeing pairs to measure offsets; solving without calibration')
+        else:
+            print('--- reference offsets per receiver (ms; + = signal arrives later than the model says)')
+            names = sorted(next(iter(calib.values()))[0])
+            for n in names:
+                print('  %-36s %s' % (n, '  '.join('%s %+.3f' % (m, 1e3 * calib[m][0][n]) for m in models)))
+            print('  fit of the reference itself: ' + ', '.join('%s %.3f ms rms' % (m, 1e3 * calib[m][1]) for m in models))
+            covered = set(names)
+            for p in allp:
+                if p['a'] in covered and p['b'] in covered:
+                    p['corr'] = {m: calib[m][0][p['a']] - calib[m][0][p['b']] for m in models}
+            unc = [p for p in pairs if 'corr' not in p]
+            if unc and len({q['i'] for q in pairs if 'corr' in q} | {q['j'] for q in pairs if 'corr' in q}) >= 4:
+                for p in unc:
+                    p['ok'], p['why'] = False, ' (not in reference)'
+                pairs = [p for p in pairs if 'corr' in p]
+                print('  left out %d pair(s) with a receiver the reference could not calibrate' % len(unc))
 
     # receivers that share nothing with anyone probably aren't hearing the signal
     deaf = [r['name'] for k, r in enumerate(rx)
@@ -801,7 +927,6 @@ def solve(args):
         cands.sort(key=lambda c: (c[2] + prior(c), mean_km(c)))
         return cost, cands[:3]
 
-    models = ['ground', 'sky', 'mixed'] if args.model == 'auto' else [args.model]
     results = {m: locate(m) for m in models}
     if len(models) > 1:
         print()
@@ -823,7 +948,7 @@ def solve(args):
     # long as 3 receivers and 3 pairs remain and the fit improves.
     dropped = 0
     while best[2] > 10 and dropped < max(1, len(pairs) // 3):
-        res_ms = [abs(1e3 * (p['tdoa_s'] - (d_best[p['i']] - d_best[p['j']]))) * math.sqrt(pair_weight(p)) for p in pairs]
+        res_ms = [abs(1e3 * (tdoa_m(p, model) - (d_best[p['i']] - d_best[p['j']]))) * math.sqrt(pair_weight(p)) for p in pairs]
         k = int(np.argmax(res_ms))
         if res_ms[k] < 3 * args.sigma_ms:
             break
@@ -846,7 +971,7 @@ def solve(args):
         d_best = predicted_delays(rlat, rlon, np.array(best[0]), np.array(best[1]), model, args.height)
         dropped += 1
     for p in allp:
-        p['resid_ms'] = 1e3 * (p['tdoa_s'] - (d_best[p['i']] - d_best[p['j']]))
+        p['resid_ms'] = 1e3 * (tdoa_m(p, model) - (d_best[p['i']] - d_best[p['j']]))
     rms = math.sqrt(np.mean([p['resid_ms'] ** 2 for p in pairs]))
     print('\nbest estimate  %.3f, %.3f   (model %s, rms residual %.3f ms, cost %.2f)' % (
         best[0], best[1], model, rms, best[2]))
@@ -864,6 +989,10 @@ def solve(args):
                receivers=[dict(name=r['name'], lat=r['lat'], lon=r['lon'], fs=r['tm'].fs,
                                warnings=r['tm'].warnings) for r in rx],
                pairs=[{k: v for k, v in p.items()} for p in allp])
+    if calib:
+        out['calibration'] = dict(ref=args.ref, site=args.ref_site, model=model,
+                                  offsets_ms={n: 1e3 * v for n, v in calib[model][0].items()},
+                                  ref_rms_ms=1e3 * calib[model][1])
     if args.truth:
         tl, tn = [float(x) for x in args.truth.split(',')]
         err = float(ground_km(tl, tn, best[0], best[1]))
@@ -1150,7 +1279,13 @@ def main():
     p.add_argument('--min-agree', type=float, default=0.5,
                    help='accept a pair whose per-window delays agree (within 0.25 ms) in at least this '
                         'fraction of windows, even with a weak peak')
-    p.add_argument('--corr', choices=['auto', 'iq', 'env', 'wht'], default='auto',
+    p.add_argument('--ref', help='recording of a known transmitter on the same receivers, for calibration')
+    p.add_argument('--ref-site', help='lat,lon of the --ref transmitter')
+    p.add_argument('--weights', choices=['psr', 'chunk'], default='psr',
+                   help='pair weights: peak sharpness (psr) or spread of per-window delays (chunk)')
+    p.add_argument('--floor-ms', type=float, default=0.1,
+                   help='with --weights chunk: delay error the windows cannot show (ionosphere), ms')
+    p.add_argument('--corr', choices=['auto', 'iqfirst', 'iq', 'env', 'wht'], default='iq',
                    help='correlate the raw IQ, the envelope (demodulated AM audio), the whitened IQ (tones removed), '
                         'or all three and keep the best per pair (auto)')
     p.add_argument('--max-width-ms', type=float, default=3.0,

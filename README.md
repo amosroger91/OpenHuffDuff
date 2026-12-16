@@ -379,6 +379,22 @@ where something else is stronger than the listed station.
   - `--seg`: correlation segment length.
   - `--fmax`: relative frequency-offset search (default ±1 Hz).
 
+### Raw IQ correlation (default since December 2026)
+
+Pairs are now timed on the raw IQ signal, as the KiwiSDR TDoA extension does, rather than on the
+demodulated AM envelope. Re-solving 10 saved recordings of stations at known sites: same 7 of 10
+located, median error **74 km -> 41 km** (one 8-receiver WWCR run went from 162 km to 18 km). Use
+`--corr env` or `--corr auto` for the old behaviour.
+
+### Reference-transmitter calibration (experimental)
+
+`solve DIR --ref REFDIR --ref-site lat,lon` takes a second recording of a transmitter at a known site,
+made on the same receivers just before or after, measures how far each receiver's delay is off the
+model, and subtracts that from the target's delays. It corrects ionospheric path error common to both
+signals. It is **not yet validated**: the first live test lost 4 of 6 receivers to connection timeouts.
+Weighting pairs by the scatter of their per-window delays (`--weights chunk`) was tested and made
+results worse, so it stays off.
+
 ## Robustness built in (from testing on real KiwiSDR data)
 
 - The first IQ block of a recording carries a zero timestamp; it is dropped.
