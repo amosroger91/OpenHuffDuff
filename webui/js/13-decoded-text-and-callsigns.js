@@ -1,0 +1,100 @@
+// ================================================================ decoded text and callsigns
+const dec = {seq: 0, calls: [], gen: 0, recent: []};
+const callsLayer = L.layerGroup().addTo(map);
+function hiCalls(text, calls) {
+  let h = esc(text);
+  for (const c of calls || []) h = h.replace(new RegExp(c.replace(/[/]/g, '\\/'), 'g'), `<span class="call" data-call="${esc(c)}">${esc(c)}</span>`);
+  return h;
+}
+// ---------------- health: one glance at what works
+let lastMon = {};
+async function pollHealth() {
+  let h, up = true;
+  try { h = await fetch('/api/health?sid=' + SID, {cache: 'no-store'}).then(x => x.json()); } catch (e) { up = false; h = {}; }
+  const lis = !!st.rx, osm = h.osm || {}, s = lastMon;
+  const dot = (c, label, tip) => `<span title="${esc(tip)}"><i class="${c}"></i>${label}</span>`;
+  const items = [
+    dot(up ? 'g' : 'r', 'server', up ? 'Local server answering' : 'Local server not answering: the page reconnects when it is back'),
+    dot(!lis ? '' : audio.live ? 'g' : 'y', 'audio', !lis ? 'Not listening' : audio.live ? 'Audio streaming from ' + st.rx.name : 'Audio connecting / reconnecting'),
+    dot(!lis ? '' : wf.live ? 'g' : 'y', 'waterfall', !lis ? 'Not listening' : wf.live ? 'Waterfall streaming' : 'Waterfall connecting / reconnecting'),
+    dot(!audio.live ? '' : s.locked ? 'g' : 'y', 'decoder', !audio.live ? 'Decoder idle' : s.locked ? (st.mode === 'cw' ? 'Morse decoder running' : 'Speech to text running' + (s.engine ? ` (Whisper ${s.engine}, ${s.device})` : '')) : 'Decoder waiting for the dial to settle'),
+    dot(osm.error ? 'r' : osm.fetching || osm.pending ? 'y' : 'g', 'map data', osm.error ? 'OpenStreetMap: ' + osm.error : osm.fetching || osm.pending ? `Loading map data in the background (${osm.pending || 0} tiles queued)` : 'Map data up to date for this area'),
+  ];
+  if ((h.jobs || []).length) items.push(dot('y', 'locating', 'A Locate is running'));
+  $('#health').innerHTML = items.join('');
+}
+setInterval(pollHealth, 3000); setTimeout(pollHealth, 1500);
+function renderLcdText(s) {
+  lastMon = s || {};
+  const el = $('#lcdText'); if (!el) return;
+  if (!audio.live) { el.innerHTML = '<div class="st">decoder idle · not listening</div>'; return; }
+  const cw = st.mode === 'cw';
+  let live = '';
+  if (cw) live = !s.locked ? 'settling…' : s.cw_tone ? `morse ${s.cw_tone} Hz${s.cw_wpm ? ' · ' + s.cw_wpm + ' wpm' : ''}` : 'morse · no keyed tone';
+  else if (s.digi && /^ft8/.test(s.digi)) live = s.digi;
+  else live = !s.locked ? 'settling…' : (s.digi ? s.digi + ' · ' : '') + 'speech · ' + (s.voice_status || 'listening');
+  const rows = dec.recent.slice(-2).map((l, i, a) => `<div class="ln${i < a.length - 1 ? ' old' : ''}">${l.kind === 'ft8' || l.kind === 'rtty' ? `<span class="tr">${l.kind}${l.snr != null ? ' ' + l.snr + ' dB' : ''}</span> ` : ''}${hiCalls(l.text, l.calls)}${l.original ? ` <span class="tr">(${esc(l.lang_name)})</span>` : ''}</div>`).join('');
+  const partial = s.cw_partial ? `<div class="cur">${esc(s.cw_partial.slice(-80))}▌</div>` : '';
+  el.innerHTML = `<div class="st">${esc(live)}</div>` + (rows || partial ? rows + partial : '<div class="ln old">…</div>');
+}
+async function pollMonitor() {
+  if (!st.rx) { $('#decChip').textContent = 'off'; renderLcdText({}); return; }
+  let r; try { r = await fetch(`/api/monitor?sid=${SID}&since=${dec.seq}`).then(x => x.json()); } catch (e) { return; }
+  if (r.seq < dec.seq) { dec.seq = 0; $('#decLines').innerHTML = ''; return; }        // server restarted
+  const box = $('#decLines'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  if (r.lines.length && dec.seq === 0) box.innerHTML = '';
+  for (const l of r.lines) {
+    const t = new Date(l.t * 1000).toISOString().slice(11, 19);
+    const d = document.createElement('div');
+    if (l.kind === 'tune') { d.className = 'tune'; d.textContent = l.text; }
+    else { d.className = 'ln'; d.innerHTML = `<span class="tm">${t}${l.kind === 'rtty' || l.kind === 'ft8' ? ' · ' + l.kind.toUpperCase() : ''}${l.snr != null ? ' ' + l.snr + ' dB' : ''}${l.hz ? ' @' + l.hz + ' Hz' : ''}${l.tone ? ' · ' + l.tone + ' Hz' : ''}${l.wpm ? ' · ' + l.wpm + ' wpm' : ''}${l.original ? ' · ' + esc(l.lang_name) + ' → English' : ''}</span><span class="${l.kind}">${hiCalls(l.text, l.calls)}</span>`
+      + (l.original ? `<div class="orig">${hiCalls(l.original, l.calls)}</div>` : ''); }
+    box.appendChild(d);
+  }
+  while (box.children.length > 300) box.removeChild(box.firstChild);
+  if (r.lines.length && atEnd) box.scrollTop = box.scrollHeight;
+  dec.seq = r.seq;
+  const s = r.state || {};
+  let stt = '';
+  if (st.mode === 'cw') stt = !s.locked ? 'Morse: waiting for the dial to settle…' : s.cw_tone ? `Morse: tone ${s.cw_tone} Hz${s.cw_wpm ? ', ~' + s.cw_wpm + ' WPM' : ''}${s.cw_partial ? ' · <span class="cw">' + esc(s.cw_partial.slice(-60)) + '</span>' : ''}` : 'Morse: no keyed tone found in the passband';
+  else stt = !s.locked ? 'Speech: waiting for the dial to settle…' : 'Speech: ' + esc(s.voice_status || 'listening') + (s.engine ? ` <span class="hint">(Whisper ${s.engine}, ${s.device})</span>` : '');
+  $('#decState').innerHTML = stt;
+  for (const l of r.lines) if (l.kind !== 'tune') { dec.recent.push(l); if (dec.recent.length > 3) dec.recent.shift(); }
+    else dec.recent = [];
+  renderLcdText(s);
+  $('#decChip').textContent = st.mode === 'cw' ? 'Morse' : (s.digi && /^ft8/.test(s.digi)) ? 'FT8' : (s.digi ? 'RTTY + speech' : 'speech');
+  recOn = !!r.recording; recUi(r.recording);
+  if (JSON.stringify(r.calls.map(c => [c.call, c.count, !!c.loc])) !== JSON.stringify(dec.calls.map(c => [c.call, c.count, !!c.loc]))) { dec.calls = r.calls; renderCalls(); }
+}
+setInterval(pollMonitor, 1500);
+function renderCalls() {
+  $('#callN').textContent = dec.calls.length ? `(${dec.calls.length})` : '';
+  $('#calls').innerHTML = dec.calls.length ? dec.calls.map((c, i) => {
+    const l = c.loc || {};
+    const where = l.error ? 'lookup failed' : !c.loc ? 'looking up…' : [l.name, l.city, l.country].filter(Boolean).join(', ');
+    const km = l.lat != null && st.rx ? ` · ${Math.round(gc(st.rx, l)).toLocaleString()} km` : '';
+    return `<div class="c"><span class="call" data-call="${esc(c.call)}">${esc(c.call)}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(l.precision || '')}">${esc(where)}<span class="hint">${km}</span></span>
+      <span class="hint">${c.count}× · ${c.freq ? c.freq.toFixed(1) : ''}</span></div>`;
+  }).join('') : '<p class="hint" style="margin:0">None yet. A callsign in the text is looked up and put on the map.</p>';
+  callsLayer.clearLayers();
+  for (const c of dec.calls) {
+    const l = c.loc; if (!l || l.lat == null) continue;
+    const col = l.how === 'country' ? '#9aa7b2' : '#7fd1ff';
+    const path = st.rx ? gcPath(st.rx, l) : null, end = path ? path[path.length - 1] : [l.lat, l.lon];
+    L.circleMarker(end, {radius: l.how === 'country' ? 5 : 7, color: '#0b0f13', weight: 1.5, fillColor: col, fillOpacity: 0.95})
+      .bindTooltip(`<b>${esc(c.call)}</b> · ${esc([l.name, l.city, l.country].filter(Boolean).join(', '))}<br><span class="hint">${esc(l.precision)} · heard ${c.count}× on ${c.freq.toFixed(2)} kHz</span>`).addTo(callsLayer);
+    L.marker(end, {icon: L.divIcon({className: '', html: `<div style="color:${col};font:700 11px system-ui;text-shadow:0 0 3px #000;white-space:nowrap;transform:translate(8px,-6px)">${esc(c.call)}</div>`, iconSize: [0, 0]}), interactive: false}).addTo(callsLayer);
+    if (path) L.polyline(path, {color: col, weight: 1.2, opacity: 0.6, dashArray: '2 5', interactive: false}).addTo(callsLayer);
+  }
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest && e.target.closest('.call'); if (!c) return;
+  const x = dec.calls.find(k => k.call === c.dataset.call);
+  if (x && x.loc && x.loc.lat != null) map.flyTo([x.loc.lat, x.loc.lon], Math.max(map.getZoom(), 5));
+});
+$('#lcdText').onclick = () => { if ($('#sideOpen')) $('#sideOpen').click(); setTimeout(() => $('#decSec') && $('#decSec').scrollIntoView({behavior: 'smooth'}), 250); };
+const monCfg = body => fetch('/api/monitor/config?sid=' + SID, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+$('#decVoice').onchange = e => monCfg({voice: e.target.checked});
+$('#decCw').onchange = e => monCfg({cw: e.target.checked});
+$('#decClear').onclick = () => { monCfg({clear: true}); dec.calls = []; renderCalls(); $('#decLines').innerHTML = ''; };
+

@@ -468,6 +468,18 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path in ('/', '/index.html'):
                 return self._file(os.path.join(WEB, 'index.html'))
+            if u.path == '/static/app.css':
+                return self._file(os.path.join(WEB, 'app.css'), 'text/css; charset=utf-8')
+            if u.path == '/static/app.js':          # the page script, kept as section files, joined in order
+                js = ''.join(open(f, encoding='utf-8').read() for f in sorted(glob.glob(os.path.join(WEB, 'js', '*.js'))))
+                body = js.encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/javascript; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(body)
+                return
             m = re.match(r'^/static/([\w\-]+\.(webp|png|svg))$', u.path)
             if m:
                 return self._file(os.path.join(WEB, m.group(1)), {'webp': 'image/webp', 'png': 'image/png', 'svg': 'image/svg+xml'}[m.group(2)])
@@ -799,7 +811,8 @@ class Handler(BaseHTTPRequestHandler):
 # Code changes to these modules load into the running server, so listeners keep their streams. The web
 # page is read from disk on every request already, and the solver runs as a separate process. Only a change
 # to this file itself needs a restart (and the page then reconnects on its own within a few seconds).
-HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'kiwitdoa', 'rxhealth', 'knownlog')
+HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'tdoa_geo', 'tdoa_receivers', 'tdoa_io',
+               'tdoa_corr', 'kiwitdoa', 'rxhealth', 'knownlog', 'digimodes', 'ionosphere')
 
 
 def _hot_reload_loop():
@@ -812,14 +825,16 @@ def _hot_reload_loop():
             pass
     while True:
         time.sleep(2)
+        reload_kt = False
         for name in HOT_MODULES:
             m = sys.modules.get(name)
             try:
                 t = os.path.getmtime(m.__file__)
             except (OSError, AttributeError, TypeError):
                 continue
-            if t != mt.get(name):
+            if t != mt.get(name) or (name == 'kiwitdoa' and reload_kt):
                 mt[name] = t
+                reload_kt = reload_kt or name.startswith('tdoa_')   # kiwitdoa re-exports them
                 try:
                     importlib.reload(m)
                     print('hot reload: %s' % name, flush=True)
