@@ -107,7 +107,7 @@ def for_run(run_dir, recorded_utc, mode='auto', default=300.0, log=print):
             raw = None
     when = _t(recorded_utc) if recorded_utc else dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     if raw is None:
-        if abs((dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - when).total_seconds()) > MAX_AGE_H * 3600 and mode != 'on':
+        if abs((dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - when).total_seconds()) > MAX_AGE_H * 3600:
             log('ionosonde heights: recording is older than %g h and has no saved snapshot: fixed height' % MAX_AGE_H)
             return None
         try:
@@ -117,6 +117,8 @@ def for_run(run_dir, recorded_utc, mode='auto', default=300.0, log=print):
         except Exception as e:
             log('ionosonde heights unavailable (%s): fixed height' % e)
             return None
+    if mode == 'record':
+        return None                                  # snapshot kept for later evaluation, not used
     sta = stations_at(raw, when)
     if not sta:
         log('ionosonde heights: no fresh readings: fixed height')

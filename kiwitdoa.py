@@ -822,7 +822,7 @@ def solve(args):
             pass
     # live ionosonde heights for the skywave model (snapshot saved with the recording)
     H = args.height
-    if getattr(args, 'iono', 'auto') != 'off':
+    if getattr(args, 'iono', 'record') != 'off':
         try:
             import ionosphere
             rec_utc = None
@@ -1509,8 +1509,9 @@ def main():
     p.add_argument('--height', type=float, default=300, help='reflection height for --model sky, km (fallback when no ionosonde data)')
     p.add_argument('--rx-bias-ms', type=float, default=0.0,
                    help='prior spread of a per-receiver path error, ms (0: off); marginalised in the fit')
-    p.add_argument('--iono', choices=['auto', 'on', 'off'], default='auto',
-                   help='skywave heights from live ionosondes (KC2G/GIRO), saved with the recording; off: fixed --height')
+    p.add_argument('--iono', choices=['record', 'on', 'off'], default='record',
+                   help='record (default): save a live ionosonde snapshot with the recording but solve with the fixed '
+                        '--height (ionosonde heights measured worse so far); on: use them; off: neither')
     p.add_argument('--sigma-ms', type=float, default=0.5, help='assumed TDoA error per pair, ms')
     p.add_argument('--grid', type=float, default=0.25, help='search grid step, degrees')
     p.add_argument('--seg', type=float, default=2.0, help='correlation segment length, s')

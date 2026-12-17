@@ -158,6 +158,7 @@ details.manual[open] summary{margin-bottom:8px}
 #decLines .ln{margin:0 0 3px}#decLines .tm{color:#5f6d78;font-size:10px;margin-right:5px}
 #decLines .orig{color:#6f7d88;font-size:11px;font-style:italic;margin:1px 0 0 2px}
 #decLines .cw{font-family:ui-monospace,Consolas,monospace;color:#ffd166}
+#decLines .rtty,#decLines .ft8{font-family:ui-monospace,Consolas,monospace;color:#8fd3ff}
 #decLines .tune{color:#5f6d78;font-size:10px;text-align:center;border-top:1px dashed #26313a;margin:5px 0 3px;padding-top:2px}
 .call{color:#7fd1ff;font-weight:700;cursor:pointer}
 #decState{font-size:11px;color:var(--muted);margin:4px 0}
@@ -1784,9 +1785,10 @@ function renderLcdText(s) {
   const cw = st.mode === 'cw';
   let live = '';
   if (cw) live = !s.locked ? 'settling…' : s.cw_tone ? `morse ${s.cw_tone} Hz${s.cw_wpm ? ' · ' + s.cw_wpm + ' wpm' : ''}` : 'morse · no keyed tone';
-  else live = !s.locked ? 'settling…' : 'speech · ' + (s.voice_status || 'listening');
-  const rows = dec.recent.slice(-2).map((l, i, a) => `<div class="ln${i < a.length - 1 ? ' old' : ''}">${hiCalls(l.text, l.calls)}${l.original ? ` <span class="tr">(${esc(l.lang_name)})</span>` : ''}</div>`).join('');
-  const partial = cw && s.cw_partial ? `<div class="cur">${esc(s.cw_partial.slice(-80))}▌</div>` : '';
+  else if (s.digi && /^ft8/.test(s.digi)) live = s.digi;
+  else live = !s.locked ? 'settling…' : (s.digi ? s.digi + ' · ' : '') + 'speech · ' + (s.voice_status || 'listening');
+  const rows = dec.recent.slice(-2).map((l, i, a) => `<div class="ln${i < a.length - 1 ? ' old' : ''}">${l.kind === 'ft8' || l.kind === 'rtty' ? `<span class="tr">${l.kind}${l.snr != null ? ' ' + l.snr + ' dB' : ''}</span> ` : ''}${hiCalls(l.text, l.calls)}${l.original ? ` <span class="tr">(${esc(l.lang_name)})</span>` : ''}</div>`).join('');
+  const partial = s.cw_partial ? `<div class="cur">${esc(s.cw_partial.slice(-80))}▌</div>` : '';
   el.innerHTML = `<div class="st">${esc(live)}</div>` + (rows || partial ? rows + partial : '<div class="ln old">…</div>');
 }
 async function pollMonitor() {
@@ -1799,7 +1801,7 @@ async function pollMonitor() {
     const t = new Date(l.t * 1000).toISOString().slice(11, 19);
     const d = document.createElement('div');
     if (l.kind === 'tune') { d.className = 'tune'; d.textContent = l.text; }
-    else { d.className = 'ln'; d.innerHTML = `<span class="tm">${t}${l.wpm ? ' · ' + l.wpm + ' wpm' : ''}${l.original ? ' · ' + esc(l.lang_name) + ' → English' : ''}</span><span class="${l.kind}">${hiCalls(l.text, l.calls)}</span>`
+    else { d.className = 'ln'; d.innerHTML = `<span class="tm">${t}${l.kind === 'rtty' || l.kind === 'ft8' ? ' · ' + l.kind.toUpperCase() : ''}${l.snr != null ? ' ' + l.snr + ' dB' : ''}${l.hz ? ' @' + l.hz + ' Hz' : ''}${l.tone ? ' · ' + l.tone + ' Hz' : ''}${l.wpm ? ' · ' + l.wpm + ' wpm' : ''}${l.original ? ' · ' + esc(l.lang_name) + ' → English' : ''}</span><span class="${l.kind}">${hiCalls(l.text, l.calls)}</span>`
       + (l.original ? `<div class="orig">${hiCalls(l.original, l.calls)}</div>` : ''); }
     box.appendChild(d);
   }
@@ -1814,7 +1816,7 @@ async function pollMonitor() {
   for (const l of r.lines) if (l.kind !== 'tune') { dec.recent.push(l); if (dec.recent.length > 3) dec.recent.shift(); }
     else dec.recent = [];
   renderLcdText(s);
-  $('#decChip').textContent = st.mode === 'cw' ? 'Morse' : 'speech';
+  $('#decChip').textContent = st.mode === 'cw' ? 'Morse' : (s.digi && /^ft8/.test(s.digi)) ? 'FT8' : (s.digi ? 'RTTY + speech' : 'speech');
   recOn = !!r.recording; recUi(r.recording);
   if (JSON.stringify(r.calls.map(c => [c.call, c.count, !!c.loc])) !== JSON.stringify(dec.calls.map(c => [c.call, c.count, !!c.loc]))) { dec.calls = r.calls; renderCalls(); }
 }

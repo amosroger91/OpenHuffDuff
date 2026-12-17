@@ -22,6 +22,7 @@ import numpy as np
 from scipy.signal import butter, sosfilt, sosfilt_zi, resample_poly
 
 import callsigns
+import digimodes
 
 SETTLE = 2.0
 VOICE_MODES = ('am', 'amn', 'usb', 'lsb', 'nbfm')
@@ -176,8 +177,10 @@ class _Voice:
 class _Morse:
     BLK = 0.005                                      # 5 ms detector blocks
 
-    def __init__(self, mon, fs):
+    def __init__(self, mon, fs, tone=None, primary=True):
         self.mon, self.fs = mon, fs
+        self.tone0, self.primary, self.lost_at = tone, primary, None
+        self.avoid = lambda: ()                      # tones other decoders already follow
         self.n = max(8, int(fs * self.BLK))
         self.buf = np.zeros(0, np.float32)
         self.spec = collections.deque(maxlen=int(2.0 * fs / self.n))   # last 2 s of blocks for tone finding
@@ -216,17 +219,32 @@ class _Morse:
         a = np.concatenate(self.spec)
         S = np.abs(np.fft.rfft(a * np.hanning(len(a))))
         f = np.fft.rfftfreq(len(a), 1 / self.fs)
-        band = (f > 250) & (f < 900)
+        band = (f > 250) & (f < 900) if self.tone0 is None else (abs(f - self.tone0) < 30)
         if not band.any():
             return
         i = np.argmax(S * band)
+        if self.tone0 is not None:                   # a second signal: measure contrast against the whole passband
+            band = (f > 250) & (f < 900)
+        else:
+            for t in self.avoid():
+                if t and abs(f[i] - t) < 45:         # strongest is another decoder's station: take the next
+                    S2 = S * band
+                    for u in self.avoid():
+                        if u:
+                            S2[abs(f - u) < 45] = 0
+                    i = int(np.argmax(S2))
+                    break
         if S[i] > 8 * np.median(S[band]):
             if self.f0 is None or abs(f[i] - self.f0) > 25:
                 self.f0, self.phase = float(f[i]), 0.0
-            self.mon.state['cw_tone'] = round(self.f0)
+            self.lost_at = None
+            if self.primary:
+                self.mon.state['cw_tone'] = round(self.f0)
         elif self.f0 is not None and S[np.argmin(abs(f - self.f0))] < 3 * np.median(S[band]):
             self.f0 = None                           # tone gone
-            self.mon.state['cw_tone'] = None
+            self.lost_at = time.time()
+            if self.primary:
+                self.mon.state['cw_tone'] = None
 
     def _step(self, v):
         self.env.append(v)
@@ -267,8 +285,13 @@ class _Morse:
                 self.sym += '-'
                 self.dit = 0.85 * self.dit + 0.15 * dur / 3
             self.dit = min(0.24, max(0.024, self.dit))         # 5-50 WPM
-            self.mon.state['cw_wpm'] = round(1.2 / self.dit)
+            if self.primary:
+                self.mon.state['cw_wpm'] = round(1.2 / self.dit)
         self.idle = 0.0
+
+    def _partial(self, text):
+        if self.primary:
+            self.mon.cw_partial(text)
 
     def _gap_tick(self, force=False):
         gap = (self.run * self.BLK) if not self.key else 0
@@ -278,18 +301,62 @@ class _Morse:
         if self.sym and gap > 2.2 * self.dit:
             self.text += MORSE.get(self.sym, '*')
             self.sym = ''
-            self.mon.cw_partial(self.text)
+            self._partial(self.text)
         if self.text and not self.text.endswith(' ') and gap > 5 * self.dit:
             self.text += ' '
-            self.mon.cw_partial(self.text)
+            self._partial(self.text)
             if len(self.text) > 60:                  # long over: break the line at a word, so callsigns get found
-                self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit))
+                self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit), tone=round(self.f0 or self.tone0 or 0) or None)
                 self.text = ''
-                self.mon.cw_partial('')
+                self._partial('')
         if self.text.strip() and gap > 4.0:          # a pause: the line is finished
-            self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit))
+            self.mon.add_line('cw', self.text.strip(), time.time(), wpm=round(1.2 / self.dit), tone=round(self.f0 or self.tone0 or 0) or None)
             self.text = ''
-            self.mon.cw_partial('')
+            self._partial('')
+
+
+class _MultiMorse:
+    """The strongest Morse signal in the passband, plus up to two more at other tones."""
+
+    def __init__(self, mon, fs):
+        self.mon, self.fs = mon, fs
+        self.main = _Morse(mon, fs)
+        self.more = []
+        self.main.avoid = lambda: [m.f0 or m.tone0 for m in self.more]
+        self.hist = collections.deque(maxlen=int(2.0 * fs / 2048) + 1)
+        self.pend = np.zeros(0, np.float32)
+        self.k = 0
+
+    def feed(self, x):
+        self.main.feed(x)
+        for m in self.more:
+            m.feed(x)
+        self.pend = np.concatenate([self.pend, x.astype(np.float32)])
+        while len(self.pend) >= 2048:
+            self.hist.append(self.pend[:2048]); self.pend = self.pend[2048:]
+            self.k += 1
+            if self.k % 6 == 0:
+                self._scan()
+
+    def _scan(self):
+        now = time.time()
+        self.more = [m for m in self.more if not (m.lost_at and now - m.lost_at > 10)]
+        if len(self.hist) < self.hist.maxlen // 2 or len(self.more) >= 2:
+            return
+        a = np.concatenate(list(self.hist))
+        S = np.abs(np.fft.rfft(a * np.hanning(len(a))))
+        f = np.fft.rfftfreq(len(a), 1 / self.fs)
+        band = (f > 250) & (f < 900)
+        med = np.median(S[band]) + 1e-12
+        taken = [m.f0 or m.tone0 for m in [self.main] + self.more if (m.f0 or m.tone0)]
+        for i in np.argsort(S * band)[::-1][:8]:
+            if S[i] < 8 * med:
+                break
+            if all(abs(f[i] - t) > 45 for t in taken):
+                self.more.append(_Morse(self.mon, self.fs, tone=float(f[i]), primary=False))
+                taken.append(float(f[i]))
+                if len(self.more) >= 2:
+                    break
 
 
 # ----------------------------------------------------------------------------- per-listener monitor
@@ -299,8 +366,8 @@ class Monitor:
         self.fs, self.freq, self.mode, self.tuned_at = None, None, None, time.time()
         self.voice_on, self.cw_on = True, True
         self.lines, self.seq, self.calls = [], 0, {}
-        self.state = dict(voice_status='', cw_tone=None, cw_wpm=None, cw_partial='', locked=False)
-        self._voice = self._cw = None
+        self.state = dict(voice_status='', cw_tone=None, cw_wpm=None, cw_partial='', locked=False, digi='')
+        self._voice = self._cw = self._rtty = self._ft8 = None
         self._left = b''
         self.rx = None                               # (lat, lon) of the receiver, for distances
 
@@ -322,7 +389,8 @@ class Monitor:
             if changed:
                 self.gen += 1
                 self.tuned_at = time.time()
-                self._voice = self._cw = None
+                self._voice = self._cw = self._rtty = self._ft8 = None
+                self.state['digi'] = ''
                 self.state.update(locked=False, cw_tone=None, cw_wpm=None, cw_partial='')
                 self.add_line('tune', '%.2f kHz %s' % (freq, mode.upper()), time.time())
 
@@ -340,9 +408,19 @@ class Monitor:
         if self.mode == 'cw':
             if self.cw_on:
                 if self._cw is None:
-                    self._cw = _Morse(self, self.fs)
+                    self._cw = _MultiMorse(self, self.fs)
                 self._cw.feed(x)
-        elif self.mode in VOICE_MODES and self.voice_on:
+            return
+        if self.mode in ('usb', 'lsb') and digimodes.is_ft8(self.freq):
+            if self._ft8 is None:                    # an FT8 channel: no speech here
+                self._ft8 = digimodes.Ft8(self, self.fs)
+            self._ft8.feed(x)
+            return
+        if self.mode in ('usb', 'lsb') and self.cw_on:
+            if self._rtty is None:
+                self._rtty = digimodes.Rtty(self, self.fs, self.mode)
+            self._rtty.feed(x)
+        if self.mode in VOICE_MODES and self.voice_on:
             if self._voice is None:
                 self._voice = _Voice(self, self.fs)
                 self.state['voice_status'] = 'listening for speech'
@@ -353,7 +431,7 @@ class Monitor:
 
     def add_line(self, kind, text, t0, **kw):
         calls = []
-        if kind == 'cw':
+        if kind in ('cw', 'rtty', 'ft8'):
             calls = callsigns.from_morse(text)
         elif kind == 'voice':
             calls = callsigns.from_speech(text)
