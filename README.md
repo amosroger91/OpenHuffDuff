@@ -117,10 +117,10 @@ communication towers (blue), 5,450 police, fire and municipal sites (orange), 22
 
 ![OpenStreetMap transmitter and services layers over central Tokyo](docs/layers.jpg)
 
-**E-logbook.** Every callsign the decoders pick out, with frequency, band, mode and receiver; a newly heard
-station (here CU8CU in the Azores) arrives as a QSL card.
+**E-logbook.** The log book open over the map: every callsign the decoders picked out, hand-written on ruled
+paper with frequency, band, mode and receiver; a newly heard station (here W5SC in Texas) arrives as a QSL card.
 
-![E-logbook over the map, with a new station arriving as a QSL card](docs/logbook.jpg)
+![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
 **Start-up.** The radio's own phosphor display warms up: a spectrum trace scans the band and locks onto the
 station, and status lights report what's really happening (receivers online, space weather, the receiver
@@ -216,7 +216,7 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 ### E-logbook and QSL cards
 
-![E-logbook over the map, with a new station arriving as a QSL card](docs/logbook.jpg)
+![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
 Every callsign the decoders pick out (speech, Morse, RTTY, FT8) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode, decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
