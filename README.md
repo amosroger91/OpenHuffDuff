@@ -110,6 +110,12 @@ PSK Reporter path heard in the last 15 minutes, nearly 4,000 of them.
 
 ![MUF map and PSK Reporter paths on 20 m](docs/propagation.jpg)
 
+**Who transmits around here.** Tokyo with the OpenStreetMap layers on: about 1,200 broadcast and
+communication towers (blue), 5,450 police, fire and municipal sites (orange), 227 airports and navaids and
+112 publicly mapped military sites, loaded in the background and cached on disk.
+
+![OpenStreetMap transmitter and services layers over Tokyo](docs/layers.jpg)
+
 **Start-up.** Shown while the page finds you and connects to the nearest receiver; it closes when audio
 is playing.
 
