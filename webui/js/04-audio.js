@@ -12,7 +12,7 @@ async function listen(r, opts = {}) {
   const prev = st.rx; st.rx = r; if (prev) restyle(key(prev)); restyle(key(r));
   if (!opts.resume && (!prev || key(prev) !== key(r))) tsReset(0);   // new receiver: new buffer
   if (st.freq > maxF()) setFreq(maxF());
-  $('#rxName').textContent = r.name; $('#rxSub').textContent = `${r.host}:${r.port} · ${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}`;
+  $('#rxName').textContent = r.name; $('#rxSub').textContent = `${r.host}:${r.port} · ${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}`; rxInfo(r);
   $('#kiwiLink').style.display = ''; renderVFO(); freqInfoSoon(true);
   $('#power').classList.add('on'); $('#power').textContent = '⏻ On';
   if (opts.resume) status(`Reconnecting to ${r.name.slice(0, 40)}…`);
@@ -136,7 +136,7 @@ function stopStreams(clear = true) {
     fetch('/api/listen/stop?sid=' + SID, {method: 'POST'});
     const prev = st.rx; st.rx = null; if (prev) restyle(key(prev));
     $('#power').classList.remove('on'); $('#power').textContent = '⏻ Off';
-    $('#rxName').textContent = 'No receiver'; $('#rxSub').textContent = '—'; $('#kiwiLink').style.display = 'none'; freqInfoSoon(true);
+    $('#rxName').textContent = 'No receiver'; $('#rxSub').textContent = '—'; rxInfo(null); $('#kiwiLink').style.display = 'none'; freqInfoSoon(true);
     meter.target = -127; status('');
     wfMsg('Pick a receiver on the map and press ▶ Listen: its live waterfall appears here.');
   }

@@ -97,5 +97,10 @@ $('#lcdText').onclick = () => { if ($('#sideOpen')) $('#sideOpen').click(); setT
 const monCfg = body => fetch('/api/monitor/config?sid=' + SID, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 $('#decVoice').onchange = e => monCfg({voice: e.target.checked});
 $('#decCw').onchange = e => monCfg({cw: e.target.checked});
-$('#decClear').onclick = () => { monCfg({clear: true}); dec.calls = []; renderCalls(); $('#decLines').innerHTML = ''; };
+function decClearAll() {
+  monCfg({clear: true}); dec.calls = []; dec.recent = []; renderCalls(); $('#decLines').innerHTML = '';
+  renderLcdText(Object.assign({}, lastMon, {voice_partial: '', cw_partial: ''}));
+}
+$('#decClear').onclick = decClearAll;
+$('#lcdClr').onclick = e => { e.stopPropagation(); decClearAll(); };
 

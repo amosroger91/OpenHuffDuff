@@ -60,7 +60,7 @@ function drawFrame(xb, z, data) {
   const v = {start, span, zoom: z}, old = wf.view;
   if (!old || Math.abs(old.start - start) > 1e-6 || old.zoom !== z) {
     if (old) remap(old, v); else { WFG.fillStyle = '#000'; WFG.fillRect(0, 0, WFC.width, WFC.height); }
-    wf.view = v; wf.avg = null; drawScale(); drawOverlay(); updateZoomTxt();
+    wf.view = v; wf.avg = null; wf.hist = []; drawScale(); drawOverlay(); updateZoomTxt();
   }
   const n = data.length, db = new Float32Array(n);
   for (let i = 0; i < n; i++) db[i] = data[i] - 255;
@@ -78,6 +78,8 @@ function drawFrame(xb, z, data) {
   }
   WFG.putImageData(row, 0, 0);
   if (!wf.avg || wf.avg.length !== n) wf.avg = db; else for (let i = 0; i < n; i++) wf.avg[i] = wf.avg[i] * 0.6 + db[i] * 0.4;
+  if (!wf.hist || (wf.hist[0] && wf.hist[0].length !== n)) wf.hist = [];
+  wf.hist.unshift(Float32Array.from(wf.avg)); if (wf.hist.length > SPEC_DEPTH) wf.hist.length = SPEC_DEPTH;
   drawSpectrum(lo, range);
 }
 function remap(old, nv) {         // keep the history aligned when panning/zooming
@@ -89,19 +91,44 @@ function remap(old, nv) {         // keep the history aligned when panning/zoomi
 }
 function fitCanvas(c) { const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
   if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } return d; }
+// Spectrum scope, drawn like a 3D spectrum stream: the live trace in front and the last few seconds
+// receding behind it (narrower, lower, fainter, bluer), each older trace hidden behind the newer ones.
+const SPEC_DEPTH = 32;
 function drawSpectrum(lo, range) {
   const c = $('#spectrum'), d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height;
-  g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H);
+  let bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#020308'); bg.addColorStop(1, '#070b16');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
   if (!wf.avg) return;
-  const top = lo + range + 10, bot = lo - 5, n = wf.avg.length;
-  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1;
-  for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(0, H * k / 4); g.lineTo(W, H * k / 4); g.stroke(); }
-  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, 'rgba(80,220,160,.55)'); grd.addColorStop(1, 'rgba(40,120,200,.05)');
-  g.beginPath(); g.moveTo(0, H);
-  for (let x = 0; x < W; x++) { const v = wf.avg[Math.min(n - 1, Math.floor(x * n / W))];
-    g.lineTo(x, H - Math.max(0, Math.min(1, (v - bot) / (top - bot))) * H); }
-  g.lineTo(W, H); g.closePath(); g.fillStyle = grd; g.fill();
-  g.strokeStyle = '#7ff0b8'; g.lineWidth = d; g.stroke();
+  const top = lo + range + 10, bot = lo - 5, hist = wf.hist && wf.hist.length ? wf.hist : [wf.avg], n = hist[0].length;
+  const front = H * 0.62, depthY = H * 0.5, vx = W / 2;            // front trace height, how far back the stream rises
+  const lev = v => Math.max(0, Math.min(1, (v - bot) / (top - bot)));
+  // perspective floor lines
+  g.strokeStyle = 'rgba(90,120,200,.10)'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const t = k / 4, y = H - 1 - t * depthY, sx = 1 - 0.3 * t;
+    g.beginPath(); g.moveTo(vx - vx * sx, y); g.lineTo(vx + vx * sx, y); g.stroke(); }
+  for (let k = 0; k <= 8; k++) { const x = k / 8 * W;
+    g.beginPath(); g.moveTo(x, H); g.lineTo(vx + (x - vx) * 0.7, H - depthY); g.stroke(); }
+  // oldest first, so newer traces cover older ones
+  const step = Math.max(1, Math.floor(hist.length / 16));
+  for (let a = Math.floor((hist.length - 1) / step) * step; a >= 0; a -= step) {
+    const t = a / SPEC_DEPTH, sx = 1 - 0.3 * t, base = H - 1 - t * depthY, amp = front * (1 - 0.45 * t), row = hist[a];
+    const cols = Math.ceil(W / (2 * d));
+    g.beginPath(); g.moveTo(vx - vx * sx, base);
+    for (let i = 0; i <= cols; i++) { const fx = i / cols, v = row[Math.min(n - 1, Math.floor(fx * n))];
+      g.lineTo(vx + (fx * W - vx) * sx, base - lev(v) * amp); }
+    g.lineTo(vx + vx * sx, base); g.closePath();
+    if (a === 0) {
+      const grd = g.createLinearGradient(0, base - amp, 0, base);
+      grd.addColorStop(0, 'rgba(120,255,190,.55)'); grd.addColorStop(1, 'rgba(30,90,160,.25)');
+      g.fillStyle = '#04060c'; g.fill(); g.fillStyle = grd; g.fill();
+      g.strokeStyle = '#8affc6'; g.lineWidth = 1.4 * d; g.shadowColor = 'rgba(120,255,190,.8)'; g.shadowBlur = 6 * d; g.stroke(); g.shadowBlur = 0;
+    } else {
+      const f = 1 - t;                                              // 1 = recent, 0 = oldest
+      g.fillStyle = `rgba(4,6,14,${0.55 + 0.35 * f})`; g.fill();
+      const r = Math.round(60 + 90 * f * f), gg = Math.round(70 + 150 * f), b = 255;
+      g.strokeStyle = `rgba(${r},${gg},${b},${0.15 + 0.55 * f})`; g.lineWidth = d; g.stroke();
+    }
+  }
   g.fillStyle = '#7b8a96'; g.font = `${10 * d}px system-ui`; g.fillText(`${Math.round(top)} dBm`, 4 * d, 11 * d); g.fillText(`${Math.round(bot)}`, 4 * d, H - 3 * d);
 }
 function niceStep(span) { const raw = span / 9, p = 10 ** Math.floor(Math.log10(raw)); for (const m of [1, 2, 5, 10]) if (m * p >= raw) return m * p; }

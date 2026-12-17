@@ -7,7 +7,9 @@ function renderVFO() {
     const ch = s[i] === ' ' ? '0' : s[i];
     if (s[i] !== ' ' && s[i] !== '0') lead = false;
     if (p < 6) lead = lead && p >= 6;        // digits below 1 MHz are never "leading"
-    h += `<span class="d${lead && p >= 6 ? ' lead' : ''}" data-p="${p}">${ch}</span>`;
+    h += `<span class="dc"><b class="arr up" data-p="${p}" title="Up ${p >= 3 ? 10 ** (p - 3) + ' kHz' : 10 ** p + ' Hz'}">▲</b>`
+       + `<span class="d${lead && p >= 6 ? ' lead' : ''}" data-p="${p}">${ch}</span>`
+       + `<b class="arr dn" data-p="${p}" title="Down ${p >= 3 ? 10 ** (p - 3) + ' kHz' : 10 ** p + ' Hz'}">▼</b></span>`;
     if (p === 6 || p === 3) h += '<span class="sep">.</span>';
   }
   $('#vfo').innerHTML = h;
@@ -64,7 +66,21 @@ $('#vfo').addEventListener('wheel', e => {
   const d = e.target.closest('.d'); const p = d ? +d.dataset.p : Math.round(Math.log10(st.step * 1000));
   setFreq(st.freq + (e.deltaY < 0 ? 1 : -1) * 10 ** p / 1000);
 }, {passive: false});
-$('#vfo').addEventListener('click', () => {
+// ▲ / ▼ over each digit: click to step that digit, hold to keep stepping
+{
+  let rep = null;
+  const stop = () => { clearTimeout(rep); rep = null; };
+  $('#vfo').addEventListener('pointerdown', e => {
+    const a = e.target.closest('.arr'); if (!a) return;
+    e.preventDefault(); e.stopPropagation();
+    const d = (a.classList.contains('up') ? 1 : -1) * 10 ** +a.dataset.p / 1000;
+    const go = (wait) => { setFreq(st.freq + d); rep = setTimeout(() => go(70), wait); };
+    stop(); go(400);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => (ev === 'blur' ? window : $('#vfo')).addEventListener(ev, stop));
+}
+$('#vfo').addEventListener('click', e => {
+  if (e.target.closest('.arr')) return;
   const inp = $('#vfoInput'); $('#vfo').style.display = 'none'; inp.style.display = 'block'; inp.value = st.freq.toFixed(3); inp.focus(); inp.select();
 });
 function closeVfoInput(apply) {

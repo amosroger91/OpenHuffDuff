@@ -121,8 +121,9 @@
     <div id="panel">
       <div id="meterBox" class="bezel">
         <canvas id="meter" width="500" height="192"></canvas>
-        <div id="rxName">No receiver</div>
-        <div id="rxSub">—</div>
+        <canvas id="bars" width="500" height="70" title="SNR: signal above the noise floor around it · AF: audio level"></canvas>
+        <div id="rxPlate"><div id="rxName">No receiver</div><div id="rxSub">—</div></div>
+        <div id="rxInfo"></div>
       </div>
       <div id="center">
         <div id="vfoBox" class="bezel">
@@ -131,7 +132,7 @@
             <input id="vfoInput" placeholder="kHz, e.g. 9955 or 7.074 MHz">
           </div>
           <div id="lcdText" title="What the decoder hears: speech to text in AM/SSB/FM, Morse in CW. Click for the full log."></div>
-          <div id="vfoSide"><span id="modeLcd">AM</span><span class="unit">MHz</span><span id="stepLcd">step 5 kHz</span></div>
+          <div id="vfoSide"><button id="lcdClr" class="hw sm" title="Clear the decoded text from the display and the log">CLR</button><span id="modeLcd">AM</span><span class="unit">MHz</span><span id="stepLcd">step 5 kHz</span></div>
         </div>
         <div class="keys" id="modeKeys"></div>
         <div class="ctlrow">
