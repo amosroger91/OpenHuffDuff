@@ -15,7 +15,42 @@ setTimeout(() => bootDone(0), 60000);                    // never keep it up for
 function setSide(open) { $('#app').classList.toggle('noside', !open); setTimeout(() => map.invalidateSize(), 300); }
 $('#sideOpen').onclick = () => setSide(true);
 $('#sideClose').onclick = () => setSide(false);
+// ---- pick up where you left off: receiver, frequency, mode, step and waterfall view survive a reload
+const RESUME_KEY = 'lastTuned';
+function saveTuned() {
+  try {
+    const v = wf.view;
+    localStorage.setItem(RESUME_KEY, JSON.stringify({freq: st.freq, mode: st.mode, step: st.step,
+      host: st.rx ? st.rx.host : null, port: st.rx ? st.rx.port : null,
+      cf: v ? v.start + v.span / 2 : null, zoom: v ? v.zoom : null, t: Date.now()}));
+  } catch (e) { }
+}
+function lastTuned() { try { return JSON.parse(localStorage.getItem(RESUME_KEY) || 'null'); } catch (e) { return null; } }
+setInterval(saveTuned, 2000);
+window.addEventListener('pagehide', saveTuned);
+async function resumeLast(last) {
+  if (!last || !last.host) return false;
+  for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
+  const r = RX.find(x => x.host === last.host && (!last.port || +x.port === +last.port));
+  if (!r || !canListen(r)) return false;
+  if (st.rx) return true;                                               // the user picked one meanwhile
+  autoMsg(`Back where you left off: ${r.name.slice(0, 50)}, ${st.freq.toFixed(3)} kHz ${st.mode.toUpperCase()}…`);
+  map.setView([r.lat, r.lon], Math.max(map.getZoom(), 4));
+  if (last.zoom != null) wf.req = {cf: last.cf || st.freq, zoom: last.zoom};
+  listen(r);
+  for (let t = 0; t < 50; t++) { await sleep(500); if (audio.live || st.rx !== r) break; }
+  if (st.rx !== r) return true;
+  if (audio.live) {
+    if (last.zoom != null && last.cf != null) setTimeout(() => { try { wfSet(last.cf, last.zoom); } catch (e) { } }, 1500);
+    autoMsg(`Back where you left off: ${r.name.slice(0, 60)}, ${st.freq.toFixed(3)} kHz ${st.mode.toUpperCase()}.`);
+    return true;
+  }
+  autoMsg(`${r.name.slice(0, 50)} didn't answer: finding the nearest receiver instead…`);
+  stopStreams(true);
+  return false;
+}
 async function startNearest() {
+  if (!st.rx && await resumeLast(lastTuned())) return;
   if (!$('#autoNearest').checked || st.rx) { $('#bootMsg').textContent = 'Pick a receiver on the map.'; bootDone(1200); return; }
   autoMsg('Finding your location…');
   // an unanswered permission prompt never calls back (the browser's timeout only starts once allowed),

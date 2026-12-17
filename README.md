@@ -392,6 +392,9 @@ Without Ollama you still get all of that with a rule-based verdict. A typical an
 - The side panel is hidden until you press ◎ Locate (which also clears it of the previous run). ☰ Panel
   opens it any time; ✕ closes it. Tuning away from the frequency being located stops the Locate.
 
+Reloading the page picks up where you left off: the same receiver, frequency, mode, step and waterfall
+zoom. If that receiver doesn't answer, it falls back to the nearest one.
+
 ### What's on this frequency
 
 The **On this frequency** panel updates as you tune:
