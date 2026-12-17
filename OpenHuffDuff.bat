@@ -15,6 +15,9 @@ if not exist ".venv\Scripts\python.exe" (
   echo.
   echo Optional: speech to text needs a large extra download. To add it later run:
   echo   .venv\Scripts\python.exe -m pip install -r requirements-speech.txt
+  echo Optional: the local AI behind the "What is it" button:
+  echo   powershell -ExecutionPolicy Bypass -File tools\install-ai.ps1
+  echo See docs\DEPENDENCIES.md for everything optional.
   echo.
 )
 ".venv\Scripts\python.exe" webui_server.py --open

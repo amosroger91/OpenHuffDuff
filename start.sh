@@ -7,5 +7,6 @@ if [ ! -x .venv/bin/python ]; then
   .venv/bin/python -m pip install --upgrade pip >/dev/null
   .venv/bin/python -m pip install -r requirements.txt || exit 1
   echo "Optional speech to text (large download): .venv/bin/python -m pip install -r requirements-speech.txt"
+  echo "Optional local AI for the What is it button: ./tools/install-ai.sh   (see docs/DEPENDENCIES.md)"
 fi
 exec .venv/bin/python webui_server.py --open

@@ -22,6 +22,7 @@ import audiotap
 import bandplan
 import kiwitdoa
 import monitor
+import identify
 import propagation
 import infra
 import rxhealth
@@ -513,6 +514,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({'running': False})
                 return self._json(dict(running=l.running(), rssi=l.rssi, host=l.host, port=l.port,
                                        freq=l.freq, mode=l.mode, errors=l.err_lines[-3:]))
+            if u.path == '/api/identify/status':
+                j = identify.status(q.get('id', ''))
+                return self._json(j if j else {'error': 'unknown job'}, 200 if j else 404)
+            if u.path == '/api/identify/ai':
+                return self._json(identify.ai_status())
+            if u.path == '/api/transcript':
+                return self._json({'lines': identify.transcript(float(q['f']), tol=float(q.get('tol', 2.5)),
+                                                                since_s=float(q.get('since', 86400)), limit=500)})
             if u.path == '/api/freqinfo':          # what is this frequency for, and who is on it
                 return self._json(freq_info(float(q['f']), q))
             if u.path == '/api/bandmap':           # allocations, channels and stations for a span (waterfall labels)
@@ -610,6 +619,14 @@ class Handler(BaseHTTPRequestHandler):
                 t = audiotap.find(q.get('sid', ''))
                 rec = t.record_stop() if t else None
                 return self._json({'ok': True, 'recording': rec})
+            if u.path == '/api/identify':           # "what is this signal?"
+                f = float(body['freq'])
+                rx = body.get('rx') or {}
+                qq = {'lat': rx.get('lat'), 'lon': rx.get('lon')} if rx.get('lat') is not None else {}
+                m = monitor.get(q.get('sid', ''), create=False)
+                jid = identify.start(dict(freq=f, mode=body.get('mode'), rx=rx, shape=body.get('shape')),
+                                     freq_info(f, qq), m.snapshot() if m else None)
+                return self._json({'id': jid})
             if u.path == '/api/monitor/config':
                 m = monitor.get(q.get('sid', ''))
                 m.config(voice=body.get('voice'), cw=body.get('cw'))
@@ -812,7 +829,7 @@ class Handler(BaseHTTPRequestHandler):
 # page is read from disk on every request already, and the solver runs as a separate process. Only a change
 # to this file itself needs a restart (and the page then reconnects on its own within a few seconds).
 HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'tdoa_geo', 'tdoa_receivers', 'tdoa_io',
-               'tdoa_corr', 'kiwitdoa', 'rxhealth', 'knownlog', 'digimodes', 'ionosphere', 'monitor')
+               'tdoa_corr', 'kiwitdoa', 'rxhealth', 'knownlog', 'digimodes', 'ionosphere', 'identify', 'monitor')
 
 
 def _hot_reload_loop():

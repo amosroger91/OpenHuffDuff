@@ -23,6 +23,7 @@ import numpy as np
 from scipy.signal import butter, sosfilt, sosfilt_zi, resample_poly
 
 import callsigns
+import identify
 import digimodes
 
 SETTLE = 1.0
@@ -528,9 +529,11 @@ class Monitor:
                     calls.append(c)
         with self.lock:
             self.seq += 1
-            self.lines.append(dict(seq=self.seq, kind=kind, text=text, t=t0, freq=self.freq, mode=self.mode,
-                                   calls=calls, **kw))
+            line = dict(seq=self.seq, kind=kind, text=text, t=t0, freq=self.freq, mode=self.mode, calls=calls, **kw)
+            self.lines.append(line)
             del self.lines[:-300]
+        rx = getattr(self, 'rx', None)
+        identify.log_line(dict(line, rx=rx.get('host') if isinstance(rx, dict) else rx))    # channel transcript on disk
         for c in calls:
             self._spot(c, kind)
 

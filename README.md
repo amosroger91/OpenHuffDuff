@@ -147,6 +147,9 @@ Optional extras:
 | MP3 recording | [ffmpeg](https://ffmpeg.org/) on your PATH |
 | Speech-to-text and translation | `pip install -r requirements-speech.txt` (openai-whisper plus faster-whisper, about 2× quicker; a CUDA build of PyTorch makes it fast; it falls back to a smaller model on CPU) |
 | FT8 decoding | [WSJT-X](https://wsjt.sourceforge.io/) installed (its `jt9` decoder is found on the PATH or in the usual install folders) |
+| **What is it?** AI verdict | [Ollama](https://ollama.com) and a small model: run `tools\install-ai.ps1` (Windows) or `tools/install-ai.sh` (macOS/Linux); it installs Ollama and picks a model for your graphics card |
+
+Everything optional, what it's for, sizes, and the online services used: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 The first start downloads the EiBi schedule, the callsign prefix list and the KiwiSDR reference sites
 into `data/`. Recording to the receivers uses the bundled copy of
@@ -361,6 +364,27 @@ on the waterfall in CW mode snaps to 10 Hz and puts that trace in the middle of 
   `jt9`, if WSJT-X is installed; otherwise the display says it's needed.
 - Tested live: 40 m SSB voice transcribed; 40 m CW decoded "CQ DE WE6M WE6M WE6M K" at 14 WPM, WE6M placed
   in San Mateo, CA.
+
+### What is it?
+
+Press **? What is it** (or `w`) and a panel opens on the right with a verdict on the signal you're tuned to.
+It gathers everything the app already knows about the frequency:
+
+- the band plan and service channels, and the radars that work there;
+- the stations the EiBi schedule has on air now, with their transmitter sites and distance;
+- the **decoded text kept for that channel** (every transmission decoded on a frequency is saved to
+  `data/transcripts/<kHz>kHz.jsonl`, so it builds up the longer you listen);
+- callsigns heard, with their licence details;
+- the signal's shape on the waterfall (carrier and sidebands, one-sided, narrow and keyed, wide);
+- the latest Locate result on that frequency;
+- a short description of the likely station from Wikipedia and DuckDuckGo.
+
+A small local AI (run by [Ollama](https://ollama.com) on your computer; set it up with `tools/install-ai`)
+weighs the evidence, can run a web search of its own, and writes the verdict, a confidence, its reasons and
+what's uncertain. What's actually heard counts for more than what's scheduled. The facts below the verdict
+(schedule, transmitter, band, transcript, sources) come straight from the data, never from the model.
+Without Ollama you still get all of that with a rule-based verdict. A typical answer takes 20–30 s on a
+6 GB graphics card. **↻ Again** looks again with everything heard since.
 
 ### Side panel and start-up
 - A loading screen shows while the page connects to the nearest receiver and closes once audio streams

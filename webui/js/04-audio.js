@@ -157,7 +157,7 @@ async function pollStatus(gen) {
   }
 }
 function drawASpec() {
-  const c = $('#aspec'), g = c.getContext('2d'), data = new Uint8Array(audio.an.frequencyBinCount);
+  const c = $('#aspec'); fitCanvas(c); const g = c.getContext('2d'), data = new Uint8Array(audio.an.frequencyBinCount);
   (function loop() {
     audio.an.getByteFrequencyData(data);
     g.fillStyle = '#0a0d10'; g.fillRect(0, 0, c.width, c.height);

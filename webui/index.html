@@ -169,13 +169,22 @@
       <div id="right">
         <canvas id="aspec" width="460" height="116"></canvas>
         <div class="knobrow"><span class="lbl">Vol</span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="0.8"><button id="mute" class="key" style="padding:4px 10px 4px 18px">Mute</button></div>
-        <div class="knobrow"><button id="power" style="flex:1">⏻ Off</button><button id="locate" style="flex:1.4" title="Find where this frequency is transmitted from: records it on several receivers at once and works out the location (about 45 s)">◎ Locate</button><button id="calib" aria-pressed="false" title="Calibrate: after recording, also record a known broadcaster on the same receivers and use it to correct each receiver's path error. Adds about 1.5 minutes. Skipped automatically if no suitable station is on air or its recording is unreliable.">⚖ Calibrate</button></div>
+        <div class="btngrid"><button id="power">⏻ Off</button><button id="locate" title="Find where this frequency is transmitted from: records it on several receivers at once and works out the location (about 45 s)">◎ Locate</button><button id="calib" aria-pressed="false" title="Calibrate: after recording, also record a known broadcaster on the same receivers and use it to correct each receiver's path error. Adds about 1.5 minutes. Skipped automatically if no suitable station is on air or its recording is unreliable.">⚖ Calibrate</button><button id="whatIs" title="What is this signal? Looks at everything known about this frequency (schedule, band plan, what's been decoded, callsigns, the signal's shape) plus a web lookup, and asks a local AI for a verdict (w)">? What is it</button></div>
         <div id="status"></div>
         <div id="health"></div>
       </div>
     </div>
   </div>
 </main>
+<div id="aiPane">
+  <div class="aiHead">
+    <button id="aiClose" title="Hide this panel">✕</button>
+    <div class="aiKicker">What is this signal?</div>
+    <div id="aiFreq">—</div>
+    <button id="aiRerun" class="hw sm" title="Look again with everything heard since">↻ Again</button>
+  </div>
+  <div id="aiBody"><p class="hint">Tune to a signal and press <b>? What is it</b>.</p></div>
+</div>
 </div>
 
 <script src="/static/app.js"></script>  <!-- webui/js/*.js, joined in order by the server -->
