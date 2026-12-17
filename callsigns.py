@@ -192,7 +192,7 @@ def from_speech(text):
 
 
 # ----------------------------------------------------------------------------- location
-_cache, _clock = {}, threading.Lock()
+_cache = globals().get('_cache', {}); _clock = globals().get('_clock') or threading.Lock()
 US_NAMES = {'United States', 'Alaska', 'Hawaii', 'Puerto Rico', 'US Virgin Islands', 'Guam'}
 
 

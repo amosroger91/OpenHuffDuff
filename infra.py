@@ -50,7 +50,8 @@ KINDS = {
     ]),
 }
 
-_cache, _lock, _net = {}, threading.Lock(), threading.Lock()
+_cache = globals().get('_cache', {}); _lock = globals().get('_lock') or threading.Lock()   # kept across hot reloads
+_net = globals().get('_net') or threading.Lock()
 
 
 def _snap(s, w, n, e):
@@ -105,10 +106,10 @@ def _kinds_of(t):
 import os
 TILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'osm')
 TILE_TTL = 30 * 86400
-_tiles = {}                     # (lat0, lon0) -> (fetched_at, {kind: [points]})
-_queue, _queued = [], set()
-_wake = threading.Condition()
-_status = {'fetching': None, 'error': None}
+_tiles = globals().get('_tiles', {})   # (lat0, lon0) -> (fetched_at, {kind: [points]})
+_queue = globals().get('_queue', []); _queued = globals().get('_queued', set())
+_wake = globals().get('_wake') or threading.Condition()
+_status = globals().get('_status') or {'fetching': None, 'error': None}
 
 
 def _tkey(la, lo):
@@ -250,7 +251,9 @@ def _worker():
         time.sleep(30 if err else 2)
 
 
-threading.Thread(target=_worker, daemon=True).start()
+if not globals().get('_worker_started'):          # one background loader, also after a hot reload
+    _worker_started = True
+    threading.Thread(target=lambda: _worker(), daemon=True).start()
 
 
 def features(kind, s, w, n, e):

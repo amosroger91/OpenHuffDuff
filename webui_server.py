@@ -764,6 +764,39 @@ class Handler(BaseHTTPRequestHandler):
                     _listeners.pop(sid)
 
 
+# ----------------------------------------------------------------------------- hot reload
+# Code changes to these modules load into the running server, so listeners keep their streams. The web
+# page is read from disk on every request already, and the solver runs as a separate process. Only a change
+# to this file itself needs a restart (and the page then reconnects on its own within a few seconds).
+HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'kiwitdoa')
+
+
+def _hot_reload_loop():
+    import importlib
+    mt = {}
+    for name in HOT_MODULES:
+        try:
+            mt[name] = os.path.getmtime(sys.modules[name].__file__)
+        except (KeyError, OSError, AttributeError):
+            pass
+    while True:
+        time.sleep(2)
+        for name in HOT_MODULES:
+            m = sys.modules.get(name)
+            try:
+                t = os.path.getmtime(m.__file__)
+            except (OSError, AttributeError, TypeError):
+                continue
+            if t != mt.get(name):
+                mt[name] = t
+                try:
+                    importlib.reload(m)
+                    print('hot reload: %s' % name, flush=True)
+                except Exception as e:                     # a half-saved file: keep the old code, try again
+                    mt[name] = 0
+                    print('hot reload of %s failed, keeping the old code: %s' % (name, e), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description='kiwitdoa web UI')
     ap.add_argument('--port', type=int, default=8090)
@@ -772,6 +805,7 @@ def main():
     threading.Thread(target=lambda: stations.DB.ensure(), daemon=True).start()   # load the station list early
     threading.Thread(target=propagation.psk_background, daemon=True).start()     # PSK Reporter, 1 query / 5 min
     propagation.psk_want(14074)
+    threading.Thread(target=_hot_reload_loop, daemon=True).start()
     srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
     srv.daemon_threads = True
     print('kiwitdoa web UI on http://127.0.0.1:%d/' % a.port, flush=True)

@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 
 UA = {'User-Agent': 'OpenHuffDuff/1.0 (local SDR tool)'}
-_cache, _lock = {}, threading.Lock()
+_cache = globals().get('_cache', {}); _lock = globals().get('_lock') or threading.Lock()   # kept across hot reloads
 
 
 def _get(url, ttl, timeout=30):
@@ -159,7 +159,7 @@ def wspr(khz, minutes=30):
     return dict(band=band, band_name=name, inside=inside, minutes=minutes, spots=spots, source='wspr.live')
 
 
-_tz = None
+_tz = globals().get('_tz')
 
 
 def tz_location(name):
@@ -191,7 +191,7 @@ def tz_location(name):
 # PSK Reporter asks automated clients to query no more than once every five minutes, so there is one
 # upstream query per 5 minutes at most, whatever the page asks for; each band's answer is kept 10 minutes.
 PSK_MIN_INTERVAL, PSK_TTL = 300, 600
-_psk = {'last': 0.0, 'bands': {}}
+_psk = globals().get('_psk') or {'last': 0.0, 'bands': {}}
 
 
 def maidenhead(loc):
