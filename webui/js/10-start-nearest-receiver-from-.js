@@ -5,15 +5,77 @@ var youMarker = null;
 function autoMsg(t) { const m = $('#autoMsg'); m.style.display = t ? '' : 'none'; m.textContent = t || ''; if (t && !boot.done) $('#bootMsg').textContent = t.replace(/\s*\(.*?\)/g, '').replace(/ \| [^,]*/, '').replace(/^Listening on the nearest receiver that would take us/, 'Listening').replace(/…$/, '') + (t.endsWith('…') ? '…' : ''); }
 // ---------------- loading screen: stays until the radio is streaming (or start-up gives up)
 const boot = {done: false, t0: performance.now()};
-// each step the start-up gets past moves up into the boot log as [ OK ]
-new MutationObserver(() => {
-  const m = $('#bootMsg').textContent.trim(), log = $('#bootLog');
-  if (boot.last && boot.last !== m && log && !/^Warming/.test(boot.last)) {
-    const d = document.createElement('div'); d.textContent = boot.last.replace(/…$/, ''); log.appendChild(d);
-    while (log.children.length > 4) log.firstChild.remove();
+// the boot display shows the real start-up state: receiver list, space weather, chosen receiver, tuning, audio buffer
+(function bootPanel() {
+  const cv = $('#bootSpec'); if (!cv) return;
+  const g = cv.getContext('2d'), t0 = performance.now(), hist = [];
+  const set = (k, cls, txt) => { const el = document.querySelector(`#boot .chk[data-k="${k}"]`); if (!el) return;
+    el.className = 'chk ' + cls; if (txt != null) el.querySelector('em').textContent = txt; };
+  const hav = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  let lastScale = '';
+  function scale(lo, hi, step, fmt) {
+    const key = lo + ':' + hi; if (key === lastScale) return; lastScale = key;
+    let h = ''; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      const p = (v - lo) / (hi - lo) * 100, tx = p < 3 ? '0' : p > 97 ? '-100%' : '-50%';
+      h += `<span style="left:${p.toFixed(2)}%;transform:translateX(${tx})">${fmt(v)}</span>`; }
+    $('#bootScale').innerHTML = h;
   }
-  boot.last = m;
-}).observe($('#bootMsg'), {childList: true, characterData: true, subtree: true});
+  // fixed pseudo-random "stations" so the trace looks like a band, not noise
+  const peaks = Array.from({length: 26}, (_, i) => ({x: ((i * 0.6180339) % 1), h: 0.15 + ((i * 7919) % 97) / 97 * 0.55, w: 0.002 + ((i * 31) % 7) / 1400}));
+  function frame(now) {
+    if (!document.getElementById('bootSpec')) return;
+    const el = (now - t0) / 1000, W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // phosphor persistence
+    g.fillStyle = 'rgba(2,14,6,.34)'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(141,255,174,.08)'; g.lineWidth = 1; g.beginPath();
+    for (let i = 1; i < 10; i++) { g.moveTo(i * W / 10 + .5, 0); g.lineTo(i * W / 10 + .5, H); }
+    for (let i = 1; i < 5; i++) { g.moveTo(0, i * H / 5 + .5); g.lineTo(W, i * H / 5 + .5); }
+    g.stroke();
+    const warm = Math.min(1, el / 1.8), tuned = !!(st.rx && st.freq), live = typeof audio !== 'undefined' && audio.live;
+    const zoom = tuned ? 1 : 0;                       // full band while searching, ±20 kHz around the station once tuned
+    let cursor;
+    if (tuned) { cursor = 0.5; scale(st.freq - 20, st.freq + 20, 10, v => v.toFixed(0)); }
+    else { cursor = 0.5 + 0.45 * Math.sin(el * 0.9); scale(0, 30, 3, v => v + ' MHz'); }
+    g.beginPath();
+    for (let x = 0; x <= W; x += 2) {
+      const u = x / W; let y = 0.08 + 0.05 * Math.random();
+      if (!zoom) for (const p of peaks) y += p.h * Math.exp(-((u - p.x) ** 2) / (2 * p.w * p.w)) * (0.8 + 0.2 * Math.sin(el * 3 + p.x * 40));
+      else {
+        const carrier = live ? 0.85 : 0.55;
+        y += carrier * Math.exp(-((u - 0.5) ** 2) / (2 * 0.0025 ** 2));
+        y += (live ? 0.32 : 0.2) * Math.exp(-((u - 0.5) ** 2) / (2 * 0.06 ** 2)) * (0.75 + 0.25 * Math.random());
+        y += 0.18 * Math.exp(-((u - 0.18) ** 2) / (2 * 0.003 ** 2)) + 0.12 * Math.exp(-((u - 0.83) ** 2) / (2 * 0.004 ** 2));
+      }
+      y = H - 6 - y * warm * (H - 16);
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.strokeStyle = '#8dffae'; g.shadowColor = '#4dff7c'; g.shadowBlur = 6; g.lineWidth = 1.3; g.stroke(); g.shadowBlur = 0;
+    const cx = cursor * W;
+    g.strokeStyle = tuned ? 'rgba(255,170,90,.9)' : 'rgba(255,170,90,.55)'; g.setLineDash(tuned ? [] : [3, 3]);
+    g.beginPath(); g.moveTo(cx + .5, 0); g.lineTo(cx + .5, H); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#ffb36b'; g.font = '11px ui-monospace,Consolas,monospace'; g.textAlign = cx > W - 120 ? 'right' : 'left';
+    g.fillText(tuned ? `${(st.freq / 1000).toFixed(3)} MHz ${st.mode.toUpperCase()}` : `${(cursor * 30).toFixed(2)} MHz`, cx + (g.textAlign === 'left' ? 6 : -6), 14);
+
+    // check list
+    set('tube', warm < 1 ? 'busy' : 'ok', warm < 1 ? `warming up ${Math.round(warm * 100)}%` : 'ready');
+    if (RX.length) { const t = RX.filter(r => r.tdoa_ready).length; set('net', 'ok', `${RX.length} KiwiSDRs online · ${t} can locate`); }
+    else set('net', 'busy');
+    if (swx) set('wx', 'ok', `SFI ${swx.sfi ?? '?'} · Kp ${swx.kp != null ? swx.kp.toFixed(1) : '?'}${swx.xray && !/Normal/i.test(swx.xray) ? ' · ' + swx.xray : ''}`); else set('wx', 'busy');
+    if (st.rx) {
+      const me = youMarker && youMarker.getLatLng(), d = me ? ` · ${Math.round(hav(me.lat, me.lng, st.rx.lat, st.rx.lon))} km away` : '';
+      set('rx', 'ok', st.rx.name.replace(/\s*\(.*?\)/g, '').slice(0, 46) + d);
+    } else set('rx', 'busy');
+    if (tuned) set('tune', 'ok', `${(st.freq).toFixed(3)} kHz ${st.mode.toUpperCase()} · step ${st.step} kHz`); else set('tune', '', '—');
+    const buf = typeof ts !== 'undefined' && ts.sr ? Math.min(1, ts.total / (ts.sr * 0.5)) : 0;
+    $('#bootBuf').style.width = (live ? Math.max(8, buf * 100) : 0) + '%';
+    set('audio', live && buf >= 1 ? 'ok' : st.rx ? 'busy' : '', live ? (buf >= 1 ? 'streaming' : 'buffering') : st.rx ? 'connecting' : 'waiting');
+    const d = new Date(); $('#bootUtc').textContent = d.toISOString().slice(11, 19);
+    if (!boot.done || el < 30) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
 function bootDone(delay = 0) {
   if (boot.done) return; boot.done = true;
   setTimeout(() => { $('#boot').classList.add('gone'); setTimeout(() => $('#boot').remove(), 900); }, delay);
@@ -30,9 +92,9 @@ var resumePending = true;                 // until start-up has settled, don't o
 function saveTuned() {
   if (resumePending !== false && !st.rx) return;
   try {
-    const v = wf.view;
+    const v = wf.view, prev = lastTuned() || {};          // not listening right now: keep the last receiver
     localStorage.setItem(RESUME_KEY, JSON.stringify({freq: st.freq, mode: st.mode, step: st.step,
-      host: st.rx ? st.rx.host : null, port: st.rx ? st.rx.port : null,
+      host: st.rx ? st.rx.host : prev.host || null, port: st.rx ? st.rx.port : prev.port || null,
       cf: v ? v.start + v.span / 2 : null, zoom: v ? v.zoom : null, t: Date.now()}));
   } catch (e) { }
 }
@@ -46,7 +108,7 @@ async function resumeTry(last, attempt) {
   if (!last || !last.host) return false;
   for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
   const r = RX.find(x => x.host === last.host && (!last.port || +x.port === +last.port));
-  if (!r || !canListen(r)) return false;
+  if (!r || !canListen(r)) { autoMsg(`Your last receiver (${last.host}) ${r ? 'is full or doesn\'t cover this frequency' : 'is offline'}: finding another…`); return false; }
   if (st.rx) return true;                                               // the user picked one meanwhile
   autoMsg(`Back where you left off: ${r.name.slice(0, 50)}, ${st.freq.toFixed(3)} kHz ${st.mode.toUpperCase()}…`);
   map.setView([r.lat, r.lon], Math.max(map.getZoom(), 4));
