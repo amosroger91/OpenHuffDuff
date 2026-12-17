@@ -81,19 +81,9 @@ around the world, and anyone with a browser can use it.
 - **Propagation layers.** Sun position and night shading, greyline, MUF and foF2 maps from live
   ionosondes, the aurora oval, D-layer absorption, and live WSPR and PSK Reporter paths on the band you're
   tuned to. Every overlay repeats across the world when you zoom out.
-- **Who transmits around here.** OpenStreetMap layers for broadcast and communication towers, cell sites,
-  publicly mapped military sites, police / fire / municipal services, airports and navigation beacons, and
-  ham clubs and repeaters. Loaded in the background and cached on disk, so they're usually instant.
-- **Stays connected.** Dropped or stalled streams reconnect on their own to the same frequency and view, and
-  move to the next-nearest receiver if one keeps failing. The app remembers which receivers work and avoids
-  the ones that don't. A health row under the radio shows server, audio, waterfall, decoder and map data at
-  a glance. Code changes load into the running server without cutting your audio, and a reload comes back
-  to the same receiver and frequency.
-- **◎ Locate.** One button. It picks receivers around the likely transmitter, checks which ones actually
-  hear it, records them simultaneously, solves for the position and checks the answer against the schedule.
-  Time stations like WWV are timed on their second ticks; **⚖ Calibrate** optionally corrects the result
-  against a known transmitter heard on the same receivers. Every result on a known station is logged, so
-  accuracy is measured from real use.
+- **Who transmits around here.** Central Tokyo with the OpenStreetMap layers on: 813 broadcast and
+communication towers (blue), 7,473 police, fire and municipal sites (orange), 63 airports and navaids and 69
+publicly mapped military sites, loaded in the background and cached on disk.
 
 ## Screenshots
 
@@ -103,28 +93,29 @@ strip; the green-phosphor audio scope, volume fader, Locate / Calibrate / What i
 
 ![The radio panel: backlit S-meter and SNR/AF bars, frequency display with decoded text, mode keys, time-shift strip, CRT audio scope, fader and status LEDs](docs/radio.jpg)
 
-**The side panel.** On this frequency: the 25 m broadcasting band, NHK Radio Japan on air with its
-transmitter site 177 km from the receiver, the radars that may show up in this range, a station search, and
-the decoded-text log with the Japanese original under each English translation.
+**The side panel.** Listening on 15770 kHz in Korea. On this frequency: the 19 m broadcasting band, WRMI
+Radio Miami International on air with its transmitter in Okeechobee, Florida 12,322 km away (the dashed line
+on the map), the radars that may show up here, the full schedule, a station search, the decoder, callsigns
+heard, bookmarks, recordings and Locate.
 
-![Side panel: band, station on air, decoded log with translations](docs/panel.jpg)
+![Side panel: band, station on air with its transmitter, schedule, decoder, bookmarks, recordings](docs/panel.jpg)
 
 **Locate.** WWCR on 5935 kHz, solved from 5 receivers. The fix (blue pin, with likelihood contours) is
-40 km from WWCR's real transmitter in Nashville, Tennessee; the panel shows that it matches the
+40 km from WWCR's real transmitter in Nashville, Tennessee; the result panel shows that it matches the
 schedule and the time difference measured for each pair of receivers.
 
 ![Locate result for WWCR, 40 km from the transmitter](docs/locate.jpg)
 
-**Propagation.** On 20 m FT8 (14.074 MHz): MUF contours from live ionosondes, night shading, and every
-PSK Reporter path heard in the last 15 minutes, nearly 4,000 of them.
+**Propagation.** On 20 m FT8 (14.074 MHz): MUF contours from live ionosondes, day/night shading and the
+sun's position, and every PSK Reporter path heard in the last 15 minutes (3,000 of them, coloured by mode).
 
-![MUF map and PSK Reporter paths on 20 m](docs/propagation.jpg)
+![MUF map, day/night shading and 3,000 PSK Reporter paths on 20 m](docs/propagation.jpg)
 
 **Who transmits around here.** Tokyo with the OpenStreetMap layers on: about 1,200 broadcast and
 communication towers (blue), 5,450 police, fire and municipal sites (orange), 227 airports and navaids and
 112 publicly mapped military sites, loaded in the background and cached on disk.
 
-![OpenStreetMap transmitter and services layers over Tokyo](docs/layers.jpg)
+![OpenStreetMap transmitter and services layers over central Tokyo](docs/layers.jpg)
 
 **E-logbook.** Every callsign the decoders pick out, with frequency, band, mode and receiver; a newly heard
 station (here CU8CU in the Azores) arrives as a QSL card.
