@@ -64,15 +64,40 @@ around the world, and anyone with a browser can use it.
   FT8 / FT4 / WSPR / JS8...), over-the-horizon and ocean radars, and every station the
   [EiBi](http://www.eibispace.de/) shortwave schedule lists on air right now, with the transmitter site
   drawn on the map. State and government broadcasters are labelled.
-- **Live decoding.** Speech is transcribed on your own machine by OpenAI Whisper, and **translated to
-  English** when it's another language. Morse is decoded by a built-in CW decoder. Callsigns are picked out of
-  both (including spoken phonetics like "whiskey one alpha whiskey"), looked up, and put on the map.
+- **Live decoding, all the time.** Whatever you're listening to is decoded on your own machine and shown
+  right in the frequency display: speech written out **as it's spoken** (Whisper, under a second behind
+  on a GPU) and **translated to English** when it's another language; Morse from up to three stations at
+  once; RTTY teletype; and FT8 if WSJT-X is installed. Callsigns are picked out of all of it (including
+  spoken phonetics like "whiskey one alpha whiskey"), looked up, and put on the map.
 - **Propagation layers.** Sun position and night shading, greyline, MUF and foF2 maps from live
   ionosondes, the aurora oval, D-layer absorption, and live WSPR and PSK Reporter paths on the band you're tuned to.
+- **Who transmits around here.** OpenStreetMap layers for broadcast and communication towers, cell sites,
+  publicly mapped military sites, police / fire / municipal services, airports and navigation beacons, and
+  ham clubs and repeaters. Loaded in the background and cached on disk, so they're usually instant.
+- **Stays connected.** Dropped or stalled streams reconnect on their own to the same frequency and view, and
+  move to the next-nearest receiver if one keeps failing. The app remembers which receivers work and avoids
+  the ones that don't. A health row under the radio shows server, audio, waterfall, decoder and map data at
+  a glance. Code changes load into the running server without cutting your audio.
 - **◎ Locate.** One button. It picks receivers around the likely transmitter, checks which ones actually
   hear it, records them simultaneously, solves for the position and checks the answer against the schedule.
+  Time stations like WWV are timed on their second ticks; **⚖ Calibrate** optionally corrects the result
+  against a known transmitter heard on the same receivers. Every result on a known station is logged, so
+  accuracy is measured from real use.
 
 ## Screenshots
+
+**The radio, decoding live.** A Chinese- and Japanese-language broadcast on 11815 kHz heard through a
+receiver in Fukushima, Japan. The frequency display shows the decoder's English translation as the words are
+spoken (the cursor marks the line still being transcribed); the band strip under the waterfall labels every
+scheduled station; the health row at the bottom right shows everything connected.
+
+![Radio panel with live speech translation in the frequency display](docs/radio-decoder.jpg)
+
+**The side panel.** On this frequency: the 25 m broadcasting band, NHK Radio Japan on air with its
+transmitter site 177 km from the receiver, the radars that may show up in this range, a station search, and
+the decoded-text log with the Japanese original under each English translation.
+
+![Side panel: band, station on air, decoded log with translations](docs/panel.jpg)
 
 **Locate.** WWCR on 5935 kHz, solved from 5 receivers. The fix (blue pin, with likelihood contours) is
 40 km from WWCR's real transmitter in Nashville, Tennessee; the panel shows that it matches the
@@ -134,13 +159,22 @@ on the globe. With four to six receivers around it, the curves cross in one plac
 2. **Test listen.** Each candidate is heard for 6 seconds and scored on how clearly it carries the
    signal's modulation. The six best that surround the target are kept.
 3. **Record.** 30 seconds of GPS-timed IQ from all six at the same moment.
-4. **Correlate.** Every pair of recordings is cross-correlated on the signal's envelope to find the delay.
-   Pairs that disagree with the rest are thrown out (for any three receivers, two delays must add up to the
-   third).
+4. **Correlate.** Every pair of recordings is cross-correlated on the raw IQ signal, limited to the tuned
+   channel, to find the delay (the AM envelope is the fallback). Pairs that disagree with the rest are thrown
+   out (for any three receivers, two delays must add up to the third), and a receiver that is off on every
+   pair is left out if the fit gets clearly better without it.
 5. **Solve.** A search over the whole globe, trying both straight ground-wave paths and paths bouncing off
    the ionosphere, for the place that best explains the delays.
 6. **Check.** The answer is compared with the transmitters the schedule lists on that frequency, and you're
    warned if it's far from all of them.
+7. **Learn.** A result that matches a scheduled station at a known site is added to `data/known_log.jsonl`
+   with its error. `python knownlog.py` prints the running accuracy; once three time-station runs are
+   logged, WWV's extra-delay figure is taken from the log instead of the two hand-measured runs.
+
+With **⚖ Calibrate** switched on, Locate also records a second, known broadcaster on the same receivers right
+after the target and uses its timing errors to correct the target's (details under *Reference-transmitter
+calibration* below). Receivers that refused or failed recently are skipped when choosing, and every probe
+and recording updates their record.
 
 It takes about 2½ minutes. On real broadcasters with known sites it has come within **30–40 km**
 (details below). It needs a signal with plenty of modulation: speech, music or data.
@@ -183,11 +217,12 @@ waterfall share one receiver channel, as on the Kiwi's own page. At most 2 recei
 and ⏻ or closing the tab releases the slot. `kiwi_stream.py` is the small wrapper around kiwiclient
 that does the streaming and live retuning.
 
-**Triangulate.**
+**Manual mode** (folded at the bottom of the side panel) is for choosing the receivers yourself:
 1. Add receivers from their popups (**+ Add to TDoA**), or zoom the map around the area of interest
-   and press **Auto-pick in view**. That picks N TDoA-capable receivers spread across the view, one
-   per site.
-2. Choose the recording length, propagation model and how much bandwidth to keep.
+   and press **Auto-pick in view** (4–7 receivers). That picks TDoA-capable receivers spread across the
+   view, one per site.
+2. Choose the recording length (20–45 s), propagation model (auto, ground, sky) and how much bandwidth to
+   keep (the tuned channel by default).
 3. Optionally tick *Only accept a solution inside the current map view* (helps with 3-receiver
    ambiguity).
 4. Press **Triangulate**.
@@ -256,6 +291,17 @@ two lines with callsigns highlighted. It runs the whole time you're listening; c
 and waterfall view. After 3 failed tries it moves to the nearest other receiver that covers the frequency
 (the failing one is skipped for 10 minutes). If the local server itself is down, for example while it
 restarts, the page waits for it and reconnects as soon as it's back.
+
+**Health row.** Under the Locate button, five lights: *server* (the local Python server answers), *audio*
+and *waterfall* (data arriving from the receiver), *decoder* (running, waiting for the dial to settle, or
+idle) and *map data* (OpenStreetMap tiles up to date, loading, or failing). Hover a light for details; a
+sixth, *locating*, appears while a Locate runs.
+
+**Receiver reliability.** Every connection the app makes (listening, Locate's test listens and recordings)
+is recorded in `data/rx_health.json`. A receiver that fails twice in a row is skipped for 30 minutes,
+doubling up to 12 hours if it keeps failing; "all channels in use" only skips it for 10 minutes. One success
+clears it. Auto-start, failover and Locate avoid skipped receivers and prefer ones that have worked, and the
+receiver's popup shows its record ("Worked for us 7 of 8 times").
 
 ### CW
 In CW mode the dial shows the frequency of the carrier you hear. The receiver itself is tuned 500 Hz below
