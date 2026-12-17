@@ -94,12 +94,20 @@ is playing.
 
 You need Python 3.10 or newer.
 
+**One click:** on Windows double-click `OpenHuffDuff.bat`; on macOS/Linux run `./start.sh`. The first run
+sets up a private Python environment (`.venv`) and installs what's needed; every run starts the server and
+opens the page. `tools/make-shortcut.ps1` puts a desktop shortcut with the Tesla icon on Windows.
+
+**By hand:**
+
 ```
-pip install numpy scipy matplotlib
-python webui_server.py
+pip install -r requirements.txt
+python webui_server.py --open
 ```
 
-Then open http://localhost:8090/. The server only accepts connections from your own computer.
+The page is at http://localhost:8090/ (the next free port if 8090 is taken). The server only accepts
+connections from your own computer. Changes to the helper modules load into the running server without a
+restart, so streams keep playing.
 
 Optional extras:
 
@@ -107,6 +115,7 @@ Optional extras:
 |---|---|
 | MP3 recording | [ffmpeg](https://ffmpeg.org/) on your PATH |
 | Speech-to-text and translation | `pip install openai-whisper` (a CUDA build of PyTorch makes it fast; it falls back to a smaller model on CPU) |
+| FT8 decoding | [WSJT-X](https://wsjt.sourceforge.io/) installed (its `jt9` decoder is found on the PATH or in the usual install folders) |
 
 The first start downloads the EiBi schedule, the callsign prefix list and the KiwiSDR reference sites
 into `data/`. Recording to the receivers uses the bundled copy of
@@ -284,6 +293,12 @@ on the waterfall in CW mode snaps to 10 Hz and puts that trace in the middle of 
   (callook.info), otherwise the station's grid square from PSK Reporter data if spotted, otherwise the
   country's reference point. They're listed in the side panel and drawn on the map from your receiver.
   A callsign on air is either the station talking or the one it's calling.
+- **Morse follows up to three stations at once** in the CW passband: the strongest, plus two more locked to
+  their own tones.
+- **RTTY** is decoded in USB/LSB alongside speech: amateur 170 Hz / 45.45 baud and the 450 Hz / 50 baud used
+  by weather services (DWD), found automatically from the tone pair.
+- **FT8** on the standard FT8 dial frequencies (7074, 14074 kHz, …) is decoded slot by slot with WSJT-X's
+  `jt9`, if WSJT-X is installed; otherwise the display says it's needed.
 - Tested live: 40 m SSB voice transcribed; 40 m CW decoded "CQ DE WE6M WE6M WE6M K" at 14 WPM, WE6M placed
   in San Mateo, CA.
 
@@ -488,6 +503,31 @@ results worse, so it stays off.
 - Dropped packets split the time base into runs, each fitted separately.
 - Receivers running 20.25 kHz IQ are low-pass filtered before resampling to the common rate.
 - Late-connecting receivers are fine: only the time window common to all receivers is used.
+
+## Tests
+
+```
+python -m unittest discover -s tests -t . -v
+```
+
+About 30 seconds: RTTY on synthetic signals (two shifts, both sidebands, a 3 dB signal and plain noise),
+two Morse stations at once, the FT8 output parser, the solver on a simulated transmitter, and the web
+server (page, joined script checked with node if installed, health and frequency APIs).
+`OHD_KNOWN_RUNS=1` also re-solves every logged known-site recording in `runs/` and fails if the median
+error is more than 20 % worse than `tests/known_baseline.json` (`OHD_KNOWN_RUNS=update` records a new one).
+
+## Code layout
+
+| File | What |
+|---|---|
+| `webui_server.py` | the local web server: streams, Locate jobs, APIs, hot reload |
+| `webui/index.html`, `webui/app.css`, `webui/js/*.js` | the page; the server joins the script files in order |
+| `kiwitdoa.py` | solver and command line (`list`, `record`, `solve`, `simulate`) |
+| `tdoa_geo.py`, `tdoa_receivers.py`, `tdoa_io.py`, `tdoa_corr.py` | geometry, receiver choice, KiwiSDR WAV/timing, correlation and WWV ticks |
+| `ionosphere.py` | ionosonde snapshots (KC2G/GIRO) for the skywave model |
+| `monitor.py`, `digimodes.py`, `callsigns.py` | speech/Morse/RTTY/FT8 decoding, callsign lookup |
+| `rxhealth.py`, `knownlog.py` | which receivers work, the known-site accuracy log |
+| `stations.py`, `bandplan.py`, `propagation.py`, `infra.py` | schedules, band plan, propagation and map layers |
 
 ## Etiquette
 

@@ -845,16 +845,29 @@ def _hot_reload_loop():
 
 def main():
     ap = argparse.ArgumentParser(description='kiwitdoa web UI')
-    ap.add_argument('--port', type=int, default=8090)
+    ap.add_argument('--port', type=int, default=8090, help='port (the next free one is used if it is taken)')
+    ap.add_argument('--open', action='store_true', help='open the page in the default browser once running')
     a = ap.parse_args()
     os.makedirs(RUNS, exist_ok=True)
     threading.Thread(target=lambda: stations.DB.ensure(), daemon=True).start()   # load the station list early
     threading.Thread(target=propagation.psk_background, daemon=True).start()     # PSK Reporter, 1 query / 5 min
     propagation.psk_want(14074)
     threading.Thread(target=_hot_reload_loop, daemon=True).start()
-    srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
+    srv = None
+    for port in range(a.port, a.port + 20):
+        try:
+            srv = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+            break
+        except OSError:
+            print('port %d is taken, trying %d' % (port, port + 1), flush=True)
+    if srv is None:
+        sys.exit('no free port in %d-%d' % (a.port, a.port + 19))
     srv.daemon_threads = True
-    print('kiwitdoa web UI on http://127.0.0.1:%d/' % a.port, flush=True)
+    url = 'http://localhost:%d/' % srv.server_address[1]
+    print('OpenHuffDuff on %s' % url, flush=True)
+    if a.open:
+        import webbrowser
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     finally:
