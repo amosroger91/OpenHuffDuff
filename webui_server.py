@@ -514,6 +514,18 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == '/api/tzloc':                # rough location from the browser's time zone, computed locally
                 ll = propagation.tz_location(q.get('tz', ''))
                 return self._json(dict(lat=ll[0], lon=ll[1]) if ll else {'error': 'unknown time zone'}, 200 if ll else 404)
+            if u.path == '/api/health':
+                sid = q.get('sid', '')
+                with _lock:
+                    l, w = _listeners.get(sid), _waterfalls.get(sid)
+                    jobs = [j.id for j in _jobs.values() if j.status not in ('done', 'failed', 'cancelled')] if '_jobs' in globals() else []
+                return self._json({
+                    'audio': bool(l and l.running()), 'waterfall': bool(w and w.running()),
+                    'receiver': ('%s:%d' % (l.host, l.port)) if l else None,
+                    'osm': {'pending': len(infra._queued), 'fetching': bool(infra._status['fetching']),
+                            'error': infra._status['error']},
+                    'psk_age_s': round(time.time() - propagation._psk['last']) if propagation._psk['last'] else None,
+                    'jobs': jobs})
             if u.path == '/api/infra/prefetch':
                 try:
                     bb = [float(x) for x in q.get('bbox', '').split(',')]

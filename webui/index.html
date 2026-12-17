@@ -163,6 +163,10 @@ details.manual[open] summary{margin-bottom:8px}
 #decState{font-size:11px;color:var(--muted);margin:4px 0}
 #calls .c, #bmList .c, #recList .c{display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid #1f2830;font-size:12px}
 #bmList input{flex:1;min-width:0;padding:2px 5px;font-size:12px}
+#health{display:flex;gap:9px;flex-wrap:wrap;font-size:10px;color:var(--muted);margin:2px 0 0;cursor:default}
+#health span{white-space:nowrap}
+#health i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;vertical-align:0;background:#4a5560}
+#health i.g{background:#4cc38a}#health i.y{background:#ffd166}#health i.r{background:#ff5d5d}
 #status{font-size:11px;color:var(--muted);min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status.err{color:#ff9a9d}
 #collapse{position:absolute;left:8px;top:6px;padding:1px 7px;font-size:11px;background:rgba(8,11,14,.75)}
@@ -374,6 +378,7 @@ details.manual[open] summary{margin-bottom:8px}
         <div class="knobrow"><span class="lbl">Vol</span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="0.8"><button id="mute" class="key" style="padding:4px 10px 4px 18px">Mute</button></div>
         <div class="knobrow"><button id="power" style="flex:1">⏻ Off</button><button id="locate" style="flex:1.4" title="Find where this frequency is transmitted from: records it on several receivers at once and works out the location (about 45 s)">◎ Locate</button><button id="calib" aria-pressed="false" title="Calibrate: after recording, also record a known broadcaster on the same receivers and use it to correct each receiver's path error. Adds about 1.5 minutes. Skipped automatically if no suitable station is on air or its recording is unreliable.">⚖ Calibrate</button></div>
         <div id="status"></div>
+        <div id="health"></div>
       </div>
     </div>
   </div>
@@ -1754,7 +1759,26 @@ function hiCalls(text, calls) {
   for (const c of calls || []) h = h.replace(new RegExp(c.replace(/[/]/g, '\\/'), 'g'), `<span class="call" data-call="${esc(c)}">${esc(c)}</span>`);
   return h;
 }
+// ---------------- health: one glance at what works
+let lastMon = {};
+async function pollHealth() {
+  let h, up = true;
+  try { h = await fetch('/api/health?sid=' + SID, {cache: 'no-store'}).then(x => x.json()); } catch (e) { up = false; h = {}; }
+  const lis = !!st.rx, osm = h.osm || {}, s = lastMon;
+  const dot = (c, label, tip) => `<span title="${esc(tip)}"><i class="${c}"></i>${label}</span>`;
+  const items = [
+    dot(up ? 'g' : 'r', 'server', up ? 'Local server answering' : 'Local server not answering: the page reconnects when it is back'),
+    dot(!lis ? '' : audio.live ? 'g' : 'y', 'audio', !lis ? 'Not listening' : audio.live ? 'Audio streaming from ' + st.rx.name : 'Audio connecting / reconnecting'),
+    dot(!lis ? '' : wf.live ? 'g' : 'y', 'waterfall', !lis ? 'Not listening' : wf.live ? 'Waterfall streaming' : 'Waterfall connecting / reconnecting'),
+    dot(!audio.live ? '' : s.locked ? 'g' : 'y', 'decoder', !audio.live ? 'Decoder idle' : s.locked ? (st.mode === 'cw' ? 'Morse decoder running' : 'Speech to text running' + (s.engine ? ` (Whisper ${s.engine}, ${s.device})` : '')) : 'Decoder waiting for the dial to settle'),
+    dot(osm.error ? 'r' : osm.fetching || osm.pending ? 'y' : 'g', 'map data', osm.error ? 'OpenStreetMap: ' + osm.error : osm.fetching || osm.pending ? `Loading map data in the background (${osm.pending || 0} tiles queued)` : 'Map data up to date for this area'),
+  ];
+  if ((h.jobs || []).length) items.push(dot('y', 'locating', 'A Locate is running'));
+  $('#health').innerHTML = items.join('');
+}
+setInterval(pollHealth, 3000); setTimeout(pollHealth, 1500);
 function renderLcdText(s) {
+  lastMon = s || {};
   const el = $('#lcdText'); if (!el) return;
   if (!audio.live) { el.innerHTML = '<div class="st">decoder idle · not listening</div>'; return; }
   const cw = st.mode === 'cw';
