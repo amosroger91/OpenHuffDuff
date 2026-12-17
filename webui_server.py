@@ -25,6 +25,7 @@ import monitor
 import propagation
 import infra
 import rxhealth
+import knownlog
 import stations
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -422,6 +423,7 @@ def load_result(d):
             t = stations.dt.datetime.strptime(run['recorded_utc'], '%Y-%m-%dT%H:%M:%SZ')
             b = out['result']['best']
             out['known_check'] = stations.DB.check_fix(run['freq_khz'], b['lat'], b['lon'], t)
+            knownlog.record(d, out['result'], run, out['known_check'])
         except Exception as e:
             out['known_check'] = dict(verdict='error', error=str(e))
     return out
@@ -514,6 +516,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == '/api/tzloc':                # rough location from the browser's time zone, computed locally
                 ll = propagation.tz_location(q.get('tz', ''))
                 return self._json(dict(lat=ll[0], lon=ll[1]) if ll else {'error': 'unknown time zone'}, 200 if ll else 404)
+            if u.path == '/api/knownlog':
+                return self._json(knownlog.summary())
             if u.path == '/api/health':
                 sid = q.get('sid', '')
                 with _lock:
@@ -795,7 +799,7 @@ class Handler(BaseHTTPRequestHandler):
 # Code changes to these modules load into the running server, so listeners keep their streams. The web
 # page is read from disk on every request already, and the solver runs as a separate process. Only a change
 # to this file itself needs a restart (and the page then reconnects on its own within a few seconds).
-HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'kiwitdoa', 'rxhealth')
+HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'kiwitdoa', 'rxhealth', 'knownlog')
 
 
 def _hot_reload_loop():

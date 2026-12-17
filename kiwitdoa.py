@@ -634,8 +634,15 @@ def tick_pair(pa, pb, maxlag_s):
 
 # ----------------------------------------------------------------------------- solver
 
+def _h(height, la, lo, lat, lon):
+    """Reflection height for the path receiver (la, lo) -> (lat, lon): a fixed number, or, with live
+    ionosonde data (ionosphere.Field), the measured hmF2 near the path's midpoint."""
+    return height.midpoint_height(la, lo, lat, lon) if hasattr(height, 'midpoint_height') else height
+
+
 def predicted_delays(rx_lat, rx_lon, lat, lon, model, height):
-    return np.stack([path_km(ground_km(la, lo, lat, lon), model, height) / C_KM_S
+    return np.stack([path_km(ground_km(la, lo, lat, lon), model,
+                             _h(height, la, lo, lat, lon) if model != 'ground' else 300.0) / C_KM_S
                      for la, lo in zip(rx_lat, rx_lon)])
 
 
@@ -724,11 +731,31 @@ def set_chunk_weights(pairs, floor_ms):
 TOA_EXTRA_MS = {'ground': 1.73, 'sky': 1.21, 'mixed': 1.21}
 
 
-def cost_map(pairs, rx_lat, rx_lon, lat, lon, sigma_s, model, height, toa=None):
+def bias_matrix(pairs, n, sigma_s, bias_s):
+    """Per-receiver path errors, marginalised. Each receiver i gets an unknown extra delay b_i (wrong
+    reflection height, tilt, an extra hop, a late clock) with prior spread bias_s; a pair measures
+    b_i - b_j on top of the geometry. Minimising over the b_i in closed form leaves a fixed quadratic
+    form: cost = r' M r / sigma^2, r = measured - predicted pair delays. So a receiver whose pairs are
+    all off by the same amount costs less than the same error spread over unrelated pairs."""
+    w = np.array([pair_weight(p) for p in pairs])
+    A = np.zeros((len(pairs), n))
+    for k, p in enumerate(pairs):
+        A[k, p['i']] += 1; A[k, p['j']] -= 1
+    W = np.diag(w)
+    G = A.T @ W @ A + (sigma_s / bias_s) ** 2 * np.eye(n)
+    return W - W @ A @ np.linalg.solve(G, A.T @ W)
+
+
+def cost_map(pairs, rx_lat, rx_lon, lat, lon, sigma_s, model, height, toa=None, bias_s=0.0):
     d = predicted_delays(rx_lat, rx_lon, lat, lon, model, height)
-    cost = np.zeros(np.broadcast(lat, lon).shape)
-    for p in pairs:
-        cost += pair_weight(p) * ((tdoa_m(p, model) - (d[p['i']] - d[p['j']])) / sigma_s) ** 2
+    if bias_s > 0:
+        r = np.stack([tdoa_m(p, model) - (d[p['i']] - d[p['j']]) for p in pairs]) / sigma_s
+        M = bias_matrix(pairs, len(d), sigma_s, bias_s)
+        cost = np.einsum('p...,pq,q...->...', r, M, r)
+    else:
+        cost = np.zeros(np.broadcast(lat, lon).shape)
+        for p in pairs:
+            cost += pair_weight(p) * ((tdoa_m(p, model) - (d[p['i']] - d[p['j']])) / sigma_s) ** 2
     used = {p['i'] for p in pairs} | {p['j'] for p in pairs}
     cost = cost * (len(used) - 1) / len(pairs)  # all-pairs are redundant; scale to N-1 dof
     if toa:
@@ -793,6 +820,22 @@ def solve(args):
             freq_khz = meta.get('freq_khz')
         except Exception:
             pass
+    # live ionosonde heights for the skywave model (snapshot saved with the recording)
+    H = args.height
+    if getattr(args, 'iono', 'auto') != 'off':
+        try:
+            import ionosphere
+            rec_utc = None
+            if os.path.exists(rj):
+                rec_utc = json.load(open(rj)).get('recorded_utc')
+            if rec_utc is None and wavs:
+                rec_utc = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(os.path.getmtime(wavs[0])))
+            fld = ionosphere.for_run(args.dir, rec_utc, args.iono, args.height)
+            if fld is not None:
+                H = fld
+        except Exception as e:
+            print('ionosonde heights unavailable (%s): fixed %g km' % (e, args.height))
+    args.H = H
     if not isinstance(args.ticks, bool):
         args.ticks = args.ticks == 'on' or (args.ticks == 'auto' and freq_khz is not None
                                             and any(abs(float(freq_khz) - f) < 1.0 for f in TIME_STATIONS_KHZ))
@@ -962,7 +1005,7 @@ def solve(args):
         site = tuple(float(x) for x in args.ref_site.split(','))
         try:
             rrx, rallp = solve(ra)
-            calib = reference_biases(rrx, rallp, site, models, args.height)
+            calib = reference_biases(rrx, rallp, site, models, args.H)
         except SystemExit as e:
             print('! reference recording unusable: %s' % e)
             calib = {}
@@ -1033,6 +1076,14 @@ def solve(args):
     toa = None
     if args.ticks and args.toa != 'off':
         extra = dict(TOA_EXTRA_MS)
+        try:                                     # firmed up from logged runs on known sites, once there are enough
+            import knownlog
+            logged = knownlog.extra_delay_ms()
+            if logged:
+                extra = {m: logged[m] for m in ('ground', 'sky', 'mixed')}
+                print('extra receiver delay from %d logged time-station runs' % logged['runs'])
+        except Exception:
+            pass
         if args.toa_extra_ms:
             g, sk = [float(x) for x in args.toa_extra_ms.split(',')]
             extra = {'ground': g, 'sky': sk, 'mixed': sk}
@@ -1048,7 +1099,7 @@ def solve(args):
         within = lambda la, lo: ground_km(wl, wn, la, lo) <= wr
 
     def locate(model):
-        cost = cost_map(pairs, rlat, rlon, LAT, LON, sigma, model, args.height, toa)
+        cost = cost_map(pairs, rlat, rlon, LAT, LON, sigma, model, args.H, toa, args.rx_bias_ms / 1e3)
         if within:
             cost = np.where(within(LAT, LON), cost, 1e6)
         # local minima of the grid (lower than all 8 neighbours, longitude wraps), then refined
@@ -1062,7 +1113,7 @@ def solve(args):
         mins = np.flatnonzero(is_min)
         mins = mins[np.argsort(cost.flat[mins])][:10]
         def f(x):
-            c = float(cost_map(pairs, rlat, rlon, np.array(x[0]), np.array(x[1]), sigma, model, args.height, toa))
+            c = float(cost_map(pairs, rlat, rlon, np.array(x[0]), np.array(x[1]), sigma, model, args.H, toa, args.rx_bias_ms / 1e3))
             return c if within is None or within(x[0], x[1]) else c + 1e6
         cands = []
         for k in mins:
@@ -1137,7 +1188,7 @@ def solve(args):
                 p['ok'], p['why'] = False, ' (receiver left out)'
         pairs, used, model, cost, cands = trial, t_used, t_model, t_cost, t_cands
         best = cands[0]
-    d_best = predicted_delays(rlat, rlon, np.array(best[0]), np.array(best[1]), model, args.height)
+    d_best = predicted_delays(rlat, rlon, np.array(best[0]), np.array(best[1]), model, args.H)
 
     # Outliers. One bad pair (a chance peak, a receiver hearing a different station or path) can drag the
     # whole fit. While the fit is poor, drop the accepted pair that disagrees most and solve again, as
@@ -1164,7 +1215,7 @@ def solve(args):
         print('dropped outlier pair %s - %s (off by %.2f ms): cost %.1f -> %.1f' % (
             bad['a'], bad['b'], res_ms[k], best[2], t_cands[0][2]))
         cost, cands, best = t_cost, t_cands, t_cands[0]
-        d_best = predicted_delays(rlat, rlon, np.array(best[0]), np.array(best[1]), model, args.height)
+        d_best = predicted_delays(rlat, rlon, np.array(best[0]), np.array(best[1]), model, args.H)
         dropped += 1
     for p in allp:
         p['resid_ms'] = 1e3 * (tdoa_m(p, model) - (d_best[p['i']] - d_best[p['j']]))
@@ -1181,9 +1232,11 @@ def solve(args):
     like = np.exp(-(cost - cost.min()) / 2)
     out = dict(best=dict(lat=best[0], lon=best[1], cost=best[2]),
                candidates=[dict(lat=c[0], lon=c[1], cost=c[2]) for c in cands],
-               rms_residual_ms=rms, model=model, height_km=args.height, sigma_ms=args.sigma_ms,
+               rms_residual_ms=rms, model=model, height_km=args.height, iono_stations=getattr(args.H, 'n', 0), sigma_ms=args.sigma_ms,
                receivers=[dict(name=r['name'], lat=r['lat'], lon=r['lon'], fs=r['tm'].fs,
-                               warnings=r['tm'].warnings) for r in rx],
+                               warnings=r['tm'].warnings,
+                               tick_abs_ms=(1e3 * r['tick_abs_s'] if r.get('tick_abs_s') is not None else None),
+                               tick_q=r.get('tick_q')) for r in rx],
                pairs=[{k: v for k, v in p.items()} for p in allp])
     if calib:
         out['calibration'] = dict(ref=args.ref, site=args.ref_site, model=model,
@@ -1453,7 +1506,11 @@ def main():
     p.add_argument('dir')
     p.add_argument('--model', choices=['auto', 'ground', 'sky', 'mixed'], default='auto',
                    help='path model: great-circle, n-hop ionospheric, or auto = try both, keep the better fit')
-    p.add_argument('--height', type=float, default=300, help='reflection height for --model sky, km')
+    p.add_argument('--height', type=float, default=300, help='reflection height for --model sky, km (fallback when no ionosonde data)')
+    p.add_argument('--rx-bias-ms', type=float, default=0.0,
+                   help='prior spread of a per-receiver path error, ms (0: off); marginalised in the fit')
+    p.add_argument('--iono', choices=['auto', 'on', 'off'], default='auto',
+                   help='skywave heights from live ionosondes (KC2G/GIRO), saved with the recording; off: fixed --height')
     p.add_argument('--sigma-ms', type=float, default=0.5, help='assumed TDoA error per pair, ms')
     p.add_argument('--grid', type=float, default=0.25, help='search grid step, degrees')
     p.add_argument('--seg', type=float, default=2.0, help='correlation segment length, s')
