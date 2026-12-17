@@ -396,7 +396,8 @@ Without Ollama you still get all of that with a rule-based verdict. A typical an
 6 GB graphics card. **↻ Again** looks again with everything heard since.
 
 ### Side panel and start-up
-- A loading screen shows while the page connects to the nearest receiver and closes once audio streams
+- A loading screen shows while the page connects and closes once audio streams. It's the radio's phosphor display warming up: a spectrum trace scans the band and locks onto your station, a UTC clock runs, and status lights report the real start-up (receivers online, space weather, the receiver chosen and its distance, the tuned frequency, the audio buffer)
+- Map overlays (MUF contours, aurora, transmitter lines, spots) repeat on every copy of the world when you zoom out
   (or with the reason, if no receiver can be reached).
 - The side panel is hidden until you press ◎ Locate (which also clears it of the previous run). ☰ Panel
   opens it any time; ✕ closes it. Tuning away from the frequency being located stops the Locate.
