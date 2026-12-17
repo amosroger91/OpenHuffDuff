@@ -12,11 +12,11 @@ differences measured, and the one place on Earth that explains them all worked o
 Everything runs locally: a small Python server on your PC and a page in your browser at
 http://localhost:8090/.
 
-![Listening to the BBC on 5975 kHz from a receiver in the Netherlands](docs/main.jpg)
+![Listening on 15770 kHz through a receiver in Korea, with the MUF map and day/night shading repeating across the zoomed-out world](docs/main.jpg)
 
-*Listening to the BBC World Service on 5975 kHz through a receiver in the Netherlands. The waterfall shows
-the 49 m broadcast band with every scheduled station labelled; the side panel says what the band is for and
-who's on air; the dashed line runs to the transmitter at A'Seela, Oman.*
+*Listening on 15770 kHz through a receiver in Daegu, Korea. Zoomed out, the MUF contours and day/night shading
+repeat across every copy of the world; the band strip under the waterfall labels every scheduled station, and
+the radio panel below works like the front of a real receiver.*
 
 ## Why "Huff-Duff"
 
@@ -54,11 +54,13 @@ around the world, and anyone with a browser can use it.
 
 - **A world map of public receivers.** Every KiwiSDR that's online, coloured by whether you can listen,
   locate with it, or it's full. On start-up it connects to the receiver nearest you.
-- **A full radio.** Live RF waterfall you can click to tune, drag and zoom, an amber VFO dial, AM / SSB /
-  CW / NBFM, an analog S-meter, band presets, next / previous signal, **Scan** with automatic mode
+- **A full radio.** Live RF waterfall you can click to tune, drag and zoom, with a Yaesu-style 3D spectrum
+  above it; an amber VFO dial with ▲/▼ on every digit; raised hardware keys for AM / SSB / CW / NBFM; a
+  backlit S-meter with SNR and AF bar meters; a green-phosphor audio scope, a mixing-desk volume fader and
+  status LEDs; band presets, next / previous signal, **Scan** with automatic mode
   detection, and bookmarks with labels.
-- **Rewind and record.** The last 5 minutes of audio and waterfall are kept: pause, scrub back, jump
-  forward, return to live. **⏺ Rec** saves to MP3, starting from wherever you're listening, even in the past.
+- **Rewind and record.** The last 5 minutes of audio and waterfall are kept on a tape-deck style TIME SHIFT
+  strip: pause, scrub back, jump forward, return to live. **⏺ Rec** saves to MP3, starting from wherever you're listening, even in the past.
 - **What's on this frequency.** The ITU band plan (who the frequency belongs to: broadcasting, aviation,
   maritime, military, amateur, time signals...), well-known channels (distress, HFGCS, VOLMET, weather fax,
   FT8 / FT4 / WSPR / JS8...), over-the-horizon and ocean radars, and every station the
@@ -68,16 +70,25 @@ around the world, and anyone with a browser can use it.
   right in the frequency display: speech written out **as it's spoken** (Whisper, under a second behind
   on a GPU) and **translated to English** when it's another language; Morse from up to three stations at
   once; RTTY teletype; and FT8 if WSJT-X is installed. Callsigns are picked out of all of it (including
-  spoken phonetics like "whiskey one alpha whiskey"), looked up, and put on the map.
+  spoken phonetics like "whiskey one alpha whiskey"), looked up, linked to QRZ / FCC / HamQTH / PSK Reporter,
+  and put on the map.
+- **E-logbook and QSL cards.** Every callsign heard is logged with time, frequency, band, mode and the
+  receiver that heard it, searchable under **📖 Log** and exportable as CSV or ADIF. Each new station pops
+  up over the map as a vintage QSL card.
+- **? What is it.** A small local AI (Ollama) looks at everything the app knows about the signal: the band
+  plan, the schedule, the decoded text and callsigns, the signal's shape and any Locate result, searches the
+  web if it needs to, and tells you what you're hearing, with the station's details beside it.
 - **Propagation layers.** Sun position and night shading, greyline, MUF and foF2 maps from live
-  ionosondes, the aurora oval, D-layer absorption, and live WSPR and PSK Reporter paths on the band you're tuned to.
+  ionosondes, the aurora oval, D-layer absorption, and live WSPR and PSK Reporter paths on the band you're
+  tuned to. Every overlay repeats across the world when you zoom out.
 - **Who transmits around here.** OpenStreetMap layers for broadcast and communication towers, cell sites,
   publicly mapped military sites, police / fire / municipal services, airports and navigation beacons, and
   ham clubs and repeaters. Loaded in the background and cached on disk, so they're usually instant.
 - **Stays connected.** Dropped or stalled streams reconnect on their own to the same frequency and view, and
   move to the next-nearest receiver if one keeps failing. The app remembers which receivers work and avoids
   the ones that don't. A health row under the radio shows server, audio, waterfall, decoder and map data at
-  a glance. Code changes load into the running server without cutting your audio.
+  a glance. Code changes load into the running server without cutting your audio, and a reload comes back
+  to the same receiver and frequency.
 - **◎ Locate.** One button. It picks receivers around the likely transmitter, checks which ones actually
   hear it, records them simultaneously, solves for the position and checks the answer against the schedule.
   Time stations like WWV are timed on their second ticks; **⚖ Calibrate** optionally corrects the result
@@ -86,12 +97,11 @@ around the world, and anyone with a browser can use it.
 
 ## Screenshots
 
-**The radio, decoding live.** A Chinese- and Japanese-language broadcast on 11815 kHz heard through a
-receiver in Fukushima, Japan. The frequency display shows the decoder's English translation as the words are
-spoken (the cursor marks the line still being transcribed); the band strip under the waterfall labels every
-scheduled station; the health row at the bottom right shows everything connected.
+**The panel up close.** Backlit S-meter with SNR and AF bar meters and the receiver's name plate; the amber
+frequency display where decoded speech and Morse appear as they're heard; raised mode keys; the TIME SHIFT
+strip; the green-phosphor audio scope, volume fader, Locate / Calibrate / What is it keys and status LEDs.
 
-![Radio panel with live speech translation in the frequency display](docs/radio-decoder.jpg)
+![The radio panel: backlit S-meter and SNR/AF bars, frequency display with decoded text, mode keys, time-shift strip, CRT audio scope, fader and status LEDs](docs/radio.jpg)
 
 **The side panel.** On this frequency: the 25 m broadcasting band, NHK Radio Japan on air with its
 transmitter site 177 km from the receiver, the radars that may show up in this range, a station search, and
@@ -116,10 +126,17 @@ communication towers (blue), 5,450 police, fire and municipal sites (orange), 22
 
 ![OpenStreetMap transmitter and services layers over Tokyo](docs/layers.jpg)
 
-**Start-up.** Shown while the page finds you and connects to the nearest receiver; it closes when audio
-is playing.
+**E-logbook.** Every callsign the decoders pick out, with frequency, band, mode and receiver; a newly heard
+station (here CU8CU in the Azores) arrives as a QSL card.
 
-![Loading screen](docs/loading.jpg)
+![E-logbook over the map, with a new station arriving as a QSL card](docs/logbook.jpg)
+
+**Start-up.** The radio's own phosphor display warms up: a spectrum trace scans the band and locks onto the
+station, and status lights report what's really happening (receivers online, space weather, the receiver
+chosen, the tuned frequency, the audio buffer). It switches off when audio is playing, and a reload comes
+back to the receiver and frequency you left.
+
+![Loading screen: the radio's phosphor display warming up, locked onto 15.770 MHz, with live start-up status](docs/loading.jpg)
 
 ## Install and run
 
@@ -207,6 +224,8 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 
 ### E-logbook and QSL cards
+
+![E-logbook over the map, with a new station arriving as a QSL card](docs/logbook.jpg)
 
 Every callsign the decoders pick out (speech, Morse, RTTY, FT8) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode, decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
