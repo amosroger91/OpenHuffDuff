@@ -156,15 +156,44 @@ async function pollStatus(gen) {
     await sleep(250);
   }
 }
+// Audio scope drawn like an old green-phosphor CRT: graticule, a glowing trace with afterglow (each frame
+// fades the last one instead of wiping it), and a kHz scale. Scanlines, vignette and glass are CSS on #scope.
 function drawASpec() {
-  const c = $('#aspec'); fitCanvas(c); const g = c.getContext('2d'), data = new Uint8Array(audio.an.frequencyBinCount);
+  const c = $('#aspec'), data = new Uint8Array(audio.an.frequencyBinCount);
   (function loop() {
+    const d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height;
     audio.an.getByteFrequencyData(data);
-    g.fillStyle = '#0a0d10'; g.fillRect(0, 0, c.width, c.height);
-    const n = data.length / 2, w = c.width / n;              // show 0..sr/4 (where speech is)
-    for (let i = 0; i < n; i++) { const h = data[i] / 255 * c.height;
-      g.fillStyle = `hsl(${150 - data[i] / 2},70%,${32 + data[i] / 10}%)`; g.fillRect(i * w, c.height - h, Math.max(1, w), h); }
-    g.fillStyle = '#7b8a96'; g.font = '18px system-ui'; g.fillText('AUDIO', 8, 22);
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = 'rgba(2,10,5,0.34)'; g.fillRect(0, 0, W, H);           // phosphor afterglow
+    // graticule
+    g.strokeStyle = 'rgba(90,200,120,0.13)'; g.lineWidth = d;
+    g.beginPath();
+    for (let k = 1; k < 10; k++) { const x = Math.round(k * W / 10) + .5; g.moveTo(x, 0); g.lineTo(x, H); }
+    for (let k = 1; k < 4; k++) { const y = Math.round(k * H / 4) + .5; g.moveTo(0, y); g.lineTo(W, y); }
+    g.stroke();
+    g.strokeStyle = 'rgba(90,200,120,0.22)'; g.beginPath();
+    for (let k = 1; k < 50; k++) { const x = Math.round(k * W / 50) + .5, y = Math.round(H / 2) + .5; g.moveTo(x, y - 2 * d); g.lineTo(x, y + 2 * d); }
+    g.stroke();
+    // trace: 0 .. sampleRate/4, where speech and Morse live
+    const n = data.length / 2, sr = audio.ac ? audio.ac.sampleRate : 48000, top = 6 * d;
+    const yOf = i => H - 3 * d - data[i] / 255 * (H - top - 3 * d);
+    g.beginPath(); g.moveTo(0, H);
+    for (let i = 0; i < n; i++) g.lineTo(i / (n - 1) * W, yOf(i));
+    g.lineTo(W, H); g.closePath();
+    const fill = g.createLinearGradient(0, top, 0, H); fill.addColorStop(0, 'rgba(110,255,150,0.22)'); fill.addColorStop(1, 'rgba(110,255,150,0.02)');
+    g.fillStyle = fill; g.fill();
+    g.globalCompositeOperation = 'lighter';
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * W, y = yOf(i); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.shadowColor = 'rgba(120,255,160,0.9)'; g.shadowBlur = 8 * d;
+    g.strokeStyle = 'rgba(150,255,180,0.95)'; g.lineWidth = 1.4 * d; g.stroke();
+    g.shadowBlur = 0;
+    g.globalCompositeOperation = 'source-over';
+    // labels in phosphor
+    g.fillStyle = 'rgba(140,255,170,0.75)'; g.font = `600 ${9 * d}px ui-monospace,Consolas,monospace`;
+    g.textBaseline = 'top'; g.textAlign = 'left'; g.fillText('AF SCOPE', 5 * d, 4 * d);
+    const kmax = sr / 4000; g.textBaseline = 'bottom'; g.font = `${8 * d}px ui-monospace,Consolas,monospace`; g.fillStyle = 'rgba(120,230,150,0.5)';
+    for (let k = 2; k < kmax; k += 2) { g.textAlign = 'center'; g.fillText(k + 'k', k / kmax * W, H - 1 * d); }
     requestAnimationFrame(loop);
   })();
 }
