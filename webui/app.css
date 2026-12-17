@@ -361,3 +361,8 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
 #health i.r{background:radial-gradient(circle at 35% 30%,#ffe3e3 0,#ff5d5d 30%,#c0201f 70%,#5e0b0b 100%);
   box-shadow:0 0 0 1px #050607,0 0 0 2px #3a4148,0 0 7px 1px rgba(255,93,93,.65)}
 #health{gap:11px}
+
+/* "open this receiver's own page" as a small key screwed onto the name plate */
+#rxPlate{position:relative}
+#rxPlate #kiwiLink{float:right;margin:-1px -3px 3px 8px;text-decoration:none;font:700 9px system-ui;letter-spacing:.12em;padding:3px 7px 2px;color:#9fd8ff}
+#rxPlate #kiwiLink:hover{color:#d6efff}
