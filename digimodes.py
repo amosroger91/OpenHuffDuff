@@ -108,6 +108,10 @@ class Rtty:
         ym, zim = lfilter(self.b, 1, zm, zi=self.zi[0]); ys, zis = lfilter(self.b, 1, zs, zi=self.zi[1])
         self.zi = (zim, zis)
         d = np.abs(ym) - np.abs(ys)                  # > 0: mark
+        # RTTY keeps one tone on at a steady level; speech and noise come and go
+        e = np.maximum(np.abs(ym), np.abs(ys))
+        self.ref = max(getattr(self, 'ref', 0.0) * 0.98, float(np.percentile(e, 90)))
+        self.on = getattr(self, 'on', 0) + int(np.sum(e > 0.35 * self.ref)); self.tot = getattr(self, 'tot', 0) + len(e)
         self._uart(d > 0)
         if self.text and time.time() - self.last_char > 3:
             self._flush()
@@ -155,7 +159,8 @@ class Rtty:
         if c == '\n':
             self._flush(); return
         self.text += c
-        self.mon.cw_partial(self.text)
+        if self.steady():
+            self.mon.cw_partial(self.text)
         if len(self.text) > 70 and ' ' in self.text[-15:]:
             self._flush()
 
@@ -164,9 +169,14 @@ class Rtty:
         self.text = ''
         self.mon.cw_partial('')
         # keep lines that look like text: mostly letters/digits, not random characters from noise
-        if len(s) >= 3 and sum(ch.isalnum() or ch == ' ' for ch in s) >= 0.8 * len(s) and self.good > 2 * self.bad:
+        if len(s) >= 3 and sum(ch.isalnum() or ch == ' ' for ch in s) >= 0.8 * len(s) and self.good > 2 * self.bad \
+                and self.steady():
             self.mon.add_line('rtty', s, time.time(), shift=round(abs(self.tones[0] - self.tones[1])) if self.tones else None)
         self.good = self.bad = 0
+        self.on = self.tot = 0
+
+    def steady(self):
+        return getattr(self, 'tot', 0) > 0 and self.on / self.tot > 0.85
 
 
 # ----------------------------------------------------------------------------- FT8 via jt9

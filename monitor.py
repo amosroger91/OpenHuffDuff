@@ -24,7 +24,8 @@ from scipy.signal import butter, sosfilt, sosfilt_zi, resample_poly
 import callsigns
 import digimodes
 
-SETTLE = 2.0
+SETTLE = 1.0
+PARTIAL_EVERY = 0.8                  # seconds of speech between live updates
 VOICE_MODES = ('am', 'amn', 'usb', 'lsb', 'nbfm')
 
 MORSE = {'.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E', '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I',
@@ -53,14 +54,42 @@ class _Whisper:
     def __init__(self):
         self.q, self.model, self.err, self.device = queue.Queue(maxsize=4), None, None, None
         self.busy = False
+        self.partial = None                    # only the newest in-progress segment matters
+        self.wake = threading.Event()
         threading.Thread(target=self._run, daemon=True).start()
 
     def submit(self, mon, gen, audio16k, t0):
         try:
             self.q.put_nowait((mon, gen, audio16k, t0))
+            self.wake.set()
             return True
         except queue.Full:
             return False                       # falling behind: drop rather than lag further
+
+    def submit_partial(self, mon, gen, audio16k, sid):
+        """A segment still being spoken: transcribe it if the GPU is free, replacing any older partial."""
+        self.partial = (mon, gen, audio16k, sid)
+        self.wake.set()
+
+    def preload(self):
+        self.wake.set()                        # the worker loads the model when it wakes with nothing to do
+
+    def _lang(self, mon, a):
+        import whisper
+        mel = whisper.log_mel_spectrogram(whisper.pad_or_trim(a), self.model.dims.n_mels).to(self.model.device)
+        _, probs = self.model.detect_language(mel)
+        lang = max(probs, key=probs.get)
+        mon.lang = lang                        # reused by partials on this frequency
+        return lang
+
+    def _text(self, a, lang, task, quick=False):
+        kw = dict(fp16=self.device == 'cuda', temperature=0.0, condition_on_previous_text=False,
+                  no_speech_threshold=0.6, logprob_threshold=-1.0, compression_ratio_threshold=2.4,
+                  without_timestamps=quick)
+        r = self.model.transcribe(a, language=lang, task=task, initial_prompt=PROMPT if lang == 'en' else None, **kw)
+        segs = [s for s in r.get('segments', []) if s.get('no_speech_prob', 0) < 0.6
+                and s.get('avg_logprob', 0) > -1.1 and not JUNK.match(s['text'].strip())]
+        return ' '.join(s['text'].strip() for s in segs).strip()
 
     def _load(self):
         import whisper
@@ -72,47 +101,63 @@ class _Whisper:
 
     def _run(self):
         while True:
-            mon, gen, a, t0 = self.q.get()
-            if gen != mon.gen:
-                continue                       # retuned since: stale audio
-            try:
-                if self.model is None:
-                    mon.state['voice_status'] = 'loading the speech model…'
+            self.wake.wait()
+            self.wake.clear()
+            if self.model is None and self.err is None:
+                try:
                     self._load()
-                self.busy = True
-                mon.state['voice_status'] = 'transcribing…'
-                import whisper
-                kw = dict(fp16=self.device == 'cuda', temperature=0.0, condition_on_previous_text=False,
-                          no_speech_threshold=0.6, logprob_threshold=-1.0, compression_ratio_threshold=2.4)
-                # detect the language first: the English ham prompt would otherwise pull everything to English
-                mel = whisper.log_mel_spectrogram(whisper.pad_or_trim(a), self.model.dims.n_mels).to(self.model.device)
-                _, probs = self.model.detect_language(mel)
-                lang = max(probs, key=probs.get)
-                def run(task):
-                    r = self.model.transcribe(a, language=lang, task=task,
-                                              initial_prompt=PROMPT if lang == 'en' else None, **kw)
-                    segs = [s for s in r.get('segments', []) if s.get('no_speech_prob', 0) < 0.6
-                            and s.get('avg_logprob', 0) > -1.1 and not JUNK.match(s['text'].strip())]
-                    return ' '.join(s['text'].strip() for s in segs).strip()
-                text = run('transcribe')
-                if text and gen == mon.gen:
-                    if lang != 'en':                 # not English: translate, keep the original too
-                        mon.state['voice_status'] = 'translating from %s…' % LANGS.get(lang, lang)
-                        en = run('translate')
-                        mon.add_line('voice', en or text, t0, lang=lang, lang_name=LANGS.get(lang, lang),
-                                     original=text)
-                    else:
-                        mon.add_line('voice', text, t0, lang=lang)
-                mon.state['voice_status'] = 'listening for speech'
-            except Exception as e:             # model missing, out of memory...
-                self.err = str(e)
-                mon.state['voice_status'] = 'speech recognition unavailable: %s' % e
-            finally:
-                self.busy = False
+                except Exception as e:
+                    self.err = str(e)
+            while True:                        # finished segments first, then the newest partial
+                try:
+                    job = ('final',) + self.q.get_nowait()
+                except queue.Empty:
+                    job, self.partial = (('partial',) + self.partial if self.partial else None), None
+                if job is None:
+                    break
+                self._do(job)
+
+    def _do(self, job):
+        kind, mon, gen, a, x = job
+        if gen != mon.gen:
+            return                             # retuned since: stale audio
+        if self.model is None:
+            mon.state['voice_status'] = 'speech recognition unavailable: %s' % (self.err or 'model not loaded')
+            return
+        try:
+            self.busy = True
+            if kind == 'partial':
+                if x != mon.voice_seg:         # that segment has already ended: its final is coming
+                    return
+                lang = getattr(mon, 'lang', None) or self._lang(mon, a)
+                text = self._text(a, lang, 'translate' if lang != 'en' else 'transcribe', quick=True)
+                if gen == mon.gen and x == mon.voice_seg:
+                    mon.state['voice_partial'] = text[-160:]
+                return
+            mon.state['voice_status'] = 'transcribing…'
+            # detect the language per segment: the English ham prompt would otherwise pull everything to English
+            lang = self._lang(mon, a)
+            text = self._text(a, lang, 'transcribe')
+            if text and gen == mon.gen:
+                if lang != 'en':                 # not English: translate, keep the original too
+                    mon.state['voice_status'] = 'translating from %s…' % LANGS.get(lang, lang)
+                    en = self._text(a, lang, 'translate')
+                    mon.add_line('voice', en or text, x, lang=lang, lang_name=LANGS.get(lang, lang), original=text)
+                else:
+                    mon.add_line('voice', text, x, lang=lang)
+            if gen == mon.gen and not mon.voice_seg:
+                mon.state['voice_partial'] = ''
+            mon.state['voice_status'] = 'listening for speech'
+        except Exception as e:             # out of memory...
+            self.err = str(e)
+            mon.state['voice_status'] = 'speech recognition unavailable: %s' % e
+        finally:
+            self.busy = False
 
 
+_prev_whisper = globals().get('_whisper')      # hot reload: reuse the loaded model in a new engine
 _whisper = None
-_wlock = threading.Lock()
+_wlock = globals().get('_wlock') or threading.Lock()
 
 
 def whisper_engine():
@@ -135,6 +180,7 @@ class _Voice:
         self.hist = collections.deque(maxlen=int(12 / 0.03))      # 12 s of frame energies
         self.pre = collections.deque(maxlen=int(0.4 / 0.03))      # pre-roll
         self.seg, self.quiet, self.loud, self.pend = [], 0, 0, np.zeros(0, np.float32)
+        self.next_partial, self.segno = 0.0, 0
 
     def feed(self, x):
         y, self.zi = sosfilt(self.sos, x, zi=self.zi)
@@ -152,24 +198,37 @@ class _Voice:
                 self.seg.append(f)
                 self.quiet = 0 if speech else self.quiet + 1
                 long = len(self.seg) * 0.03
-                if self.quiet * 0.03 > 0.9 or long > 20:
+                if self.quiet * 0.03 > 0.6 or long > 12:
                     self._emit()
+                elif long >= self.next_partial:
+                    self.next_partial = long + PARTIAL_EVERY
+                    self._partial()
             else:
                 self.pre.append(f)
                 self.loud = self.loud + 1 if speech else 0
                 if self.loud >= 4:                                   # 120 ms of speech starts a segment
                     self.seg, self.quiet, self.t0 = list(self.pre), 0, time.time() - len(self.pre) * 0.03
                     self.pre.clear()
+                    self.segno += 1
+                    self.mon.voice_seg = self.segno
+                    self.next_partial = 0.8                          # first words after 0.8 s of talking
+
+    def _a16(self, seg):
+        a = np.concatenate(seg)
+        a = a / (np.max(np.abs(a)) + 1e-9) * 0.7
+        return resample_poly(a, 16000, int(self.fs)).astype(np.float32) if int(self.fs) != 16000 else a
+
+    def _partial(self):
+        whisper_engine().submit_partial(self.mon, self.mon.gen, self._a16(self.seg), self.segno)
 
     def _emit(self):
         seg, self.seg, self.loud = self.seg, [], 0
+        self.mon.voice_seg = 0
         dur = len(seg) * 0.03 - self.quiet * 0.03
         if dur < 0.7:
+            self.mon.state['voice_partial'] = ''
             return
-        a = np.concatenate(seg)
-        a = a / (np.max(np.abs(a)) + 1e-9) * 0.7
-        a16 = resample_poly(a, 16000, int(self.fs)).astype(np.float32) if int(self.fs) != 16000 else a
-        if not whisper_engine().submit(self.mon, self.mon.gen, a16, self.t0):
+        if not whisper_engine().submit(self.mon, self.mon.gen, self._a16(seg), self.t0):
             self.mon.state['voice_status'] = 'busy: skipped a stretch of audio'
 
 
@@ -366,7 +425,8 @@ class Monitor:
         self.fs, self.freq, self.mode, self.tuned_at = None, None, None, time.time()
         self.voice_on, self.cw_on = True, True
         self.lines, self.seq, self.calls = [], 0, {}
-        self.state = dict(voice_status='', cw_tone=None, cw_wpm=None, cw_partial='', locked=False, digi='')
+        self.state = dict(voice_status='', cw_tone=None, cw_wpm=None, cw_partial='', voice_partial='', locked=False, digi='')
+        self.voice_seg, self.lang = 0, None
         self._voice = self._cw = self._rtty = self._ft8 = None
         self._left = b''
         self.rx = None                               # (lat, lon) of the receiver, for distances
@@ -391,7 +451,8 @@ class Monitor:
                 self.tuned_at = time.time()
                 self._voice = self._cw = self._rtty = self._ft8 = None
                 self.state['digi'] = ''
-                self.state.update(locked=False, cw_tone=None, cw_wpm=None, cw_partial='')
+                self.state.update(locked=False, cw_tone=None, cw_wpm=None, cw_partial='', voice_partial='')
+                self.voice_seg, self.lang = 0, None
                 self.add_line('tune', '%.2f kHz %s' % (freq, mode.upper()), time.time())
 
     def feed(self, b):
@@ -424,6 +485,7 @@ class Monitor:
             if self._voice is None:
                 self._voice = _Voice(self, self.fs)
                 self.state['voice_status'] = 'listening for speech'
+                whisper_engine().preload()
             self._voice.feed(x)
 
     def cw_partial(self, text):
@@ -476,7 +538,8 @@ class Monitor:
             self.lines, self.calls = [], {}
 
 
-_mons, _mlock = {}, threading.Lock()
+_mons = globals().get('_mons', {})            # kept across a hot reload
+_mlock = globals().get('_mlock') or threading.Lock()
 
 
 def get(sid, create=True):
@@ -485,3 +548,17 @@ def get(sid, create=True):
         if not m and create:
             m = _mons[sid] = Monitor(sid)
         return m
+
+
+# hot reload: move running monitors onto the new code; their decoders restart on the next audio block
+if _prev_whisper is not None and getattr(_prev_whisper, 'model', None) is not None:
+    _whisper = _Whisper()
+    _whisper.model, _whisper.device = _prev_whisper.model, _prev_whisper.device
+    _whisper.name = getattr(_prev_whisper, 'name', None)
+for _m in list(_mons.values()):
+    with _m.lock:
+        _m.__class__ = Monitor
+        _m.__dict__.setdefault('voice_seg', 0)
+        _m.__dict__.setdefault('lang', None)
+        _m.state.setdefault('voice_partial', '')
+        _m._voice = _m._cw = _m._rtty = _m._ft8 = None

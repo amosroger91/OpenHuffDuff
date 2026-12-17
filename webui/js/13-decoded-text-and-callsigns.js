@@ -34,7 +34,8 @@ function renderLcdText(s) {
   else if (s.digi && /^ft8/.test(s.digi)) live = s.digi;
   else live = !s.locked ? 'settling…' : (s.digi ? s.digi + ' · ' : '') + 'speech · ' + (s.voice_status || 'listening');
   const rows = dec.recent.slice(-2).map((l, i, a) => `<div class="ln${i < a.length - 1 ? ' old' : ''}">${l.kind === 'ft8' || l.kind === 'rtty' ? `<span class="tr">${l.kind}${l.snr != null ? ' ' + l.snr + ' dB' : ''}</span> ` : ''}${hiCalls(l.text, l.calls)}${l.original ? ` <span class="tr">(${esc(l.lang_name)})</span>` : ''}</div>`).join('');
-  const partial = s.cw_partial ? `<div class="cur">${esc(s.cw_partial.slice(-80))}▌</div>` : '';
+  const pt = cw ? s.cw_partial : (s.voice_partial || s.cw_partial);
+  const partial = pt ? `<div class="cur">${esc(pt.slice(-80))}▌</div>` : '';
   el.innerHTML = `<div class="st">${esc(live)}</div>` + (rows || partial ? rows + partial : '<div class="ln old">…</div>');
 }
 async function pollMonitor() {
@@ -66,7 +67,7 @@ async function pollMonitor() {
   recOn = !!r.recording; recUi(r.recording);
   if (JSON.stringify(r.calls.map(c => [c.call, c.count, !!c.loc])) !== JSON.stringify(dec.calls.map(c => [c.call, c.count, !!c.loc]))) { dec.calls = r.calls; renderCalls(); }
 }
-setInterval(pollMonitor, 1500);
+setInterval(pollMonitor, 500);
 function renderCalls() {
   $('#callN').textContent = dec.calls.length ? `(${dec.calls.length})` : '';
   $('#calls').innerHTML = dec.calls.length ? dec.calls.map((c, i) => {
