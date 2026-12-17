@@ -85,6 +85,20 @@ def handle(h, method, path, q, body):
         if path == '/api/ext/version':
             return _send(h, {'ok': True})
     if method == 'POST':
+        if path == '/api/logbook/add':            # written in by hand
+            try:
+                return _send(h, {'entry': logbook.add_manual(body.get('call'), body.get('freq'), body.get('mode'),
+                                                             body.get('host'), body.get('note', ''), body.get('at'))})
+            except (ValueError, TypeError) as ex:
+                return _send(h, {'error': str(ex)}, 400)
+        if path == '/api/logbook/remove':
+            e = logbook.remove(body.get('id'))
+            return _send(h, {'removed': e} if e else {'error': 'no such entry'}, 200 if e else 404)
+        if path == '/api/logbook/restore':
+            try:
+                return _send(h, {'entry': logbook.restore(body.get('entry'))})
+            except ValueError as ex:
+                return _send(h, {'error': str(ex)}, 400)
         if path == '/api/identify':               # "what is this signal?"
             f = float(body['freq'])
             rx = body.get('rx') or {}

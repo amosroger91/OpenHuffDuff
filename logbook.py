@@ -143,6 +143,58 @@ def observe(call, freq, mode, kind, text, host=None, at=None, rxpos=None):
     threading.Thread(target=look, daemon=True).start()
 
 
+def add_manual(call, freq, mode, host=None, note='', at=None):
+    """An entry the user writes in by hand (something the decoder missed)."""
+    call = (call or '').strip().upper()
+    if not call or not freq:
+        raise ValueError('call and frequency are needed')
+    now = float(at or time.time())
+    e = dict(id='%d-%s-m' % (now * 1000, call), call=call, first=now, last=now, count=1, freq=round(float(freq), 3),
+             band=band(float(freq)), mode=(mode or '').lower() or None, kind='manual', rx_host=host or None,
+             heard=[note.strip()[:200]] if note and note.strip() else [], manual=True)
+    e.update(_rx_info(host) if host else {})
+    with _lock:
+        _load().append(e)
+        _save_soon()
+
+    def look():
+        try:
+            loc = callsigns.locate(call) or {}
+            with _lock:
+                e.update({k: loc.get(k) for k in ('country', 'name', 'city', 'grid', 'lat', 'lon', 'lic', 'uls', 'how')
+                          if loc.get(k) not in (None, '')})
+            _save_soon()
+        except Exception:
+            pass
+    threading.Thread(target=look, daemon=True).start()
+    return e
+
+
+def remove(eid):
+    """Take an entry out of the log; returns it so the page can offer Undo."""
+    with _lock:
+        L = _load()
+        for i, e in enumerate(L):
+            if e.get('id') == eid:
+                L.pop(i)
+                _save_soon()
+                return e
+    return None
+
+
+def restore(e):
+    """Put back an entry that was just removed (Undo)."""
+    if not isinstance(e, dict) or not e.get('id') or not e.get('call'):
+        raise ValueError('not a log entry')
+    with _lock:
+        L = _load()
+        if not any(x.get('id') == e['id'] for x in L):
+            L.append(e)
+            L.sort(key=lambda x: x.get('first', 0))
+            _save_soon()
+    return e
+
+
 def entries(q='', limit=2000):
     q = (q or '').strip().lower()
     with _lock:

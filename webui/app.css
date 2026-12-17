@@ -417,33 +417,102 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
 #tsTime{background:#120c02;border:1px solid #000;border-radius:3px;padding:3px 6px;box-shadow:inset 0 1px 4px #000,0 1px 0 rgba(255,255,255,.06);
   color:#ffb547;text-shadow:0 0 6px rgba(255,170,60,.55)}
 
-/* ---------- e-logbook, over the map */
-#lbWrap{position:absolute;z-index:1100;pointer-events:none}
-#logbook{position:absolute;inset:12px 12px 12px 12px;display:none;flex-direction:column;pointer-events:auto;
-  background:linear-gradient(180deg,#1b2025,#121518);border:1px solid #07090a;border-radius:10px;
-  box-shadow:0 14px 40px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.06)}
-#logbook.open{display:flex;animation:lbIn .18s ease-out}
-@keyframes lbIn{from{opacity:0;transform:translateY(-6px)}}
-.lbHead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #07090a;box-shadow:0 1px 0 rgba(255,255,255,.04)}
-.lbTitle{font:700 13px system-ui;letter-spacing:.22em;color:#d9dfe4;text-shadow:0 -1px 0 #000;margin-right:6px}
-.lbTitle small{display:block;font:400 9px system-ui;letter-spacing:.16em;color:#6d7a85;margin-top:2px}
-.lbTabs{display:flex;gap:6px}
-#lbQ{flex:1;min-width:120px;background:#0a0d10;border:1px solid #05070a;border-radius:5px;padding:6px 9px;color:#d5dde3;box-shadow:inset 0 1px 3px #000}
-#logbook .hw{text-decoration:none}
-#lbBody{flex:1;overflow:auto;padding:0 4px}
-#lbFoot{font-size:10.5px;color:#6d7a85;padding:6px 12px;border-top:1px solid #07090a}
-.lbT{width:100%;border-collapse:collapse;font-size:12px}
-.lbT th{position:sticky;top:0;background:#171b1f;text-align:left;font:600 9.5px system-ui;letter-spacing:.12em;color:#7f8c97;padding:7px 8px;border-bottom:1px solid #07090a;text-transform:uppercase}
-.lbT td{padding:5px 8px;border-bottom:1px solid #1d2329;white-space:nowrap}
-.lbT tr[data-call]{cursor:pointer}
-.lbT tr[data-call]:hover td{background:#1a2128}
-.lbT td.c{font:700 13px ui-monospace,Consolas,monospace;color:#ffb547;letter-spacing:.04em}
-.lbT td.t{font-family:ui-monospace,Consolas,monospace;color:#9aa7b2}
-.lbT td.r{max-width:220px;overflow:hidden;text-overflow:ellipsis;color:#9aa7b2}
-.lbT a.tune{color:#7fd1ff;cursor:pointer;font-family:ui-monospace,Consolas,monospace}
-.lbT tr.more td{background:#0f1316;white-space:normal;padding:8px 12px}
-.lbT .heard{font-style:italic;color:#c5ced5;margin-bottom:4px}
-
+/* ---------- e-logbook: a bound log book over the map, hand-written on lined paper */
+#lbWrap{position:absolute;z-index:1100;pointer-events:none;perspective:2200px}
+#logbook{position:absolute;left:50%;top:50%;width:min(1120px,calc(100% - 36px));height:calc(100% - 28px);
+  transform:translate(-50%,-50%);display:none;pointer-events:auto;transform-style:preserve-3d}
+#logbook.shown{display:block;animation:bookIn .45s cubic-bezier(.2,.8,.3,1) both}
+#logbook.leaving{animation:bookOut .4s ease-in forwards}
+@keyframes bookIn{from{opacity:0;transform:translate(-50%,-38%) rotateX(18deg) scale(.86)}to{opacity:1;transform:translate(-50%,-50%)}}
+@keyframes bookOut{to{opacity:0;transform:translate(-50%,-40%) rotateX(14deg) scale(.86)}}
+/* the pages: cream paper, ruled lines, red margin, shadow at the spine, page edges on the right */
+.bookPages{position:absolute;inset:0;border-radius:4px 10px 10px 4px;overflow:hidden;display:flex;flex-direction:column;
+  background:
+    linear-gradient(90deg,rgba(60,40,15,.38) 0,rgba(60,40,15,.12) 18px,transparent 46px),
+    radial-gradient(ellipse at 70% 30%,rgba(255,255,255,.35),transparent 60%),
+    #f3ead3;
+  box-shadow:inset -3px 0 0 #e3d7b8,inset -5px 0 0 #f6eedb,inset -7px 0 0 #ddd0ae,inset -9px 0 0 #f4ebd6,inset -11px 0 0 #d6c8a4,
+    0 18px 44px rgba(0,0,0,.6),0 0 0 6px #4a1e18,0 0 0 7px #2a0f0b;
+  color:#24367a;font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive}
+.bookPages::before{content:"";position:absolute;top:0;bottom:0;left:84px;width:2px;background:rgba(214,72,72,.55);pointer-events:none;z-index:1}
+.pageHead{position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:14px 22px 10px 100px;border-bottom:2px solid rgba(60,90,160,.35);
+  font-family:Georgia,'Times New Roman',serif;color:#3b2f22}
+.pageTitle{font:700 20px/1 Georgia,serif;letter-spacing:.06em;margin-right:8px;color:#5a2a1c;font-variant:small-caps}
+.pageTitle small{display:block;font:italic 11px Georgia,serif;letter-spacing:.02em;color:#8a7558;margin-top:3px;font-variant:normal}
+.pageHead .lbTabs{display:flex;gap:4px}
+.book .ink{font:13px Georgia,serif;color:#3b2f22;background:transparent;border:1px solid rgba(59,47,34,.35);border-radius:3px;padding:4px 9px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.book .ink:hover{background:rgba(90,42,28,.08)}
+.book .ink.on{background:#5a2a1c;color:#f3ead3;border-color:#5a2a1c}
+.book .ink.x{border:none;font-size:16px;color:#7a5a40;padding:2px 6px}
+#lbQ{flex:1;min-width:120px;background:transparent;border:none;border-bottom:1px solid rgba(59,47,34,.45);padding:4px 2px;
+  font:15px 'Segoe Print','Bradley Hand',cursive;color:#24367a;outline:none}
+#lbQ::placeholder{color:#a8977a;font-style:italic}
+/* the ruled area: lines are part of the scrolling background so the writing stays on them */
+#lbBody{position:relative;flex:1;overflow:auto;padding:0 22px 10px 100px;
+  background:repeating-linear-gradient(180deg,transparent 0,transparent 27px,rgba(70,110,190,.32) 27px,rgba(70,110,190,.32) 28px);
+  background-attachment:local}
+#lbBody::-webkit-scrollbar{width:10px}#lbBody::-webkit-scrollbar-thumb{background:rgba(90,42,28,.3);border-radius:5px}
+.lbT{width:100%;border-collapse:collapse;font-size:14px}
+.lbT th{position:sticky;top:0;z-index:1;height:28px;padding:0 8px;text-align:left;vertical-align:bottom;background:#f3ead3;
+  font:700 10px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#8a5a3c;border-bottom:1px solid rgba(214,72,72,.5)}
+.lbT td{height:28px;padding:0 8px;line-height:28px;vertical-align:bottom;white-space:nowrap;color:#24367a;border:none}
+.lbT tr[data-call]{cursor:pointer;position:relative}
+.lbT tr[data-call]:hover td{background:rgba(255,236,150,.35)}
+.lbT td.c{font-weight:700;font-size:16px;color:#1b2a6b;letter-spacing:.03em}
+.lbT td.t{font-size:12.5px}
+.lbT td.r{max-width:230px;overflow:hidden;text-overflow:ellipsis}
+.lbT .dim,.book .dim{color:#8a8aa8;font-size:.85em}
+.lbT a.tune{color:#24367a;cursor:pointer;text-decoration:underline dotted rgba(36,54,122,.45)}
+.lbT tr.manual td{color:#6a2a7a}
+.lbT tr.more td{white-space:normal;line-height:28px;height:auto;padding:0 8px 4px}
+.lbT .heard{font-style:italic;color:#4a3e2c}
+.lbT .clinks{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-family:Georgia,serif}
+.lbT .clinks a{color:#5a2a1c}
+.lbT td.del{width:26px;text-align:right}
+.lbT td.del button{opacity:0;background:none;border:none;color:#c0392b;font:16px 'Segoe Print',cursive;cursor:pointer;padding:0 2px}
+.lbT tr[data-call]:hover td.del button{opacity:.8}
+/* strike-through drawn across the line in red pencil */
+.lbT tr.struck td{color:#9c9cb0;transition:color .3s}
+.lbT tr.struck td.c::after{content:"";position:absolute;left:0;right:0}
+.lbT tr.struck{background:linear-gradient(#c0392b,#c0392b) no-repeat 0 60%/0% 2px;animation:strike .55s ease-out forwards}
+@keyframes strike{to{background-size:100% 2px}}
+.lbT tr.fresh td{animation:inkIn 1.6s ease-out}
+@keyframes inkIn{from{background:rgba(255,236,150,.9);color:transparent}40%{color:#24367a}to{background:transparent}}
+#lbFoot{position:relative;z-index:2;font:italic 11px Georgia,serif;color:#8a7558;padding:6px 22px 8px 100px;border-top:1px solid rgba(59,47,34,.2)}
+#lbUndo{position:absolute;z-index:3;left:50%;bottom:34px;transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.25s;
+  background:#3b2f22;color:#f3ead3;font:13px Georgia,serif;padding:7px 14px;border-radius:5px;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+#lbUndo.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#lbUndo a{color:#ffcf8a;cursor:pointer;text-decoration:underline}
+/* the write-in form sits on the lines like the entries do */
+#lbForm{margin:6px 0 4px;padding:6px 0;border-bottom:1px dashed rgba(90,42,28,.4)}
+#lbForm .fRow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:4px}
+#lbForm label{display:flex;flex-direction:column;font:700 9.5px Georgia,serif;letter-spacing:.12em;text-transform:uppercase;color:#8a5a3c}
+#lbForm label.wide{flex:1;min-width:180px}
+#lbForm input,#lbForm select{margin-top:2px;background:transparent;border:none;border-bottom:1.5px solid rgba(36,54,122,.5);outline:none;
+  font:15px 'Segoe Print','Bradley Hand',cursive;color:#24367a;padding:2px 2px 0;height:26px}
+#lbForm #lfCall{width:110px;text-transform:uppercase;font-weight:700}
+#lbForm #lfFreq{width:100px}#lbForm #lfAt{width:190px;font-size:13px}
+#lbForm input:focus{border-bottom-color:#c0392b}
+#lfErr{color:#c0392b;font:italic 12px Georgia,serif}
+/* the cover: leather with gilt lettering, hinged on the spine; it swings open to reveal the pages */
+.bookCover{position:absolute;inset:-6px;z-index:5;transform-origin:left center;transform-style:preserve-3d;
+  transition:transform 1s cubic-bezier(.55,.06,.3,1),opacity .12s;pointer-events:none}
+#logbook.opened .bookCover{transform:rotateY(-176deg);opacity:0;transition:transform 1s cubic-bezier(.55,.06,.3,1),opacity .35s .7s}
+.coverFront,.coverBack{position:absolute;inset:0;border-radius:6px 12px 12px 6px;backface-visibility:hidden}
+.coverFront{display:flex;align-items:center;justify-content:center;
+  background:
+    linear-gradient(90deg,rgba(0,0,0,.45) 0,rgba(0,0,0,.1) 26px,transparent 40px),
+    radial-gradient(ellipse at 35% 30%,rgba(255,255,255,.1),transparent 55%),
+    repeating-radial-gradient(circle at 20% 30%,rgba(0,0,0,.05) 0 2px,transparent 2px 5px),
+    #6b261c;
+  box-shadow:inset 0 0 40px rgba(0,0,0,.55),0 20px 40px rgba(0,0,0,.6)}
+.coverFrame{width:min(360px,60%);padding:34px 20px;border:2px solid rgba(222,184,105,.75);outline:1px solid rgba(222,184,105,.45);outline-offset:6px;
+  text-align:center;color:#e7c27a;font-family:Georgia,'Times New Roman',serif;text-shadow:0 1px 0 rgba(0,0,0,.6),0 0 6px rgba(231,194,122,.25)}
+.coverTitle{font:700 40px/1.05 Georgia,serif;letter-spacing:.18em}
+.coverRule{height:1px;margin:16px auto;width:60%;background:linear-gradient(90deg,transparent,#e7c27a,transparent)}
+.coverSub{font:italic 14px Georgia,serif;letter-spacing:.06em}
+.coverNo{margin-top:22px;font:11px Georgia,serif;letter-spacing:.3em;opacity:.8}
+.coverBack{transform:rotateY(180deg);background:linear-gradient(90deg,#efe3c4,#e6d6b1);box-shadow:inset 0 0 30px rgba(90,60,20,.3)}
 /* ---------- QSL cards: new log entries arrive as vintage cards over the map */
 #qslStack{position:absolute;right:18px;bottom:18px;display:flex;flex-direction:column-reverse;gap:10px;align-items:flex-end;pointer-events:none}
 .qsl{pointer-events:auto;cursor:pointer;position:relative;width:340px;padding:14px 18px 12px;color:#2a2219;
@@ -472,4 +541,3 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
   font:900 15px 'Courier New',monospace;letter-spacing:.14em;opacity:.72;text-align:center;mix-blend-mode:multiply}
 .qslStamp small{display:block;font:700 8px 'Courier New',monospace;letter-spacing:.08em}
 .qslFoot{margin-top:7px;text-align:right;font:700 10px 'Courier New',monospace;letter-spacing:.2em;color:var(--ink)}
-#logbook a.hw{color:#ffcf8a;padding:4px 9px;font-size:10px;letter-spacing:.08em;display:inline-block}
