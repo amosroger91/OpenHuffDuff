@@ -349,7 +349,10 @@ on the waterfall in CW mode snaps to 10 Hz and puts that trace in the middle of 
   checked against the DXCC prefix list (cty.dat), and looked up: US licences give the FCC licence location
   (callook.info), otherwise the station's grid square from PSK Reporter data if spotted, otherwise the
   country's reference point. They're listed in the side panel and drawn on the map from your receiver.
-  A callsign on air is either the station talking or the one it's calling.
+  A callsign on air is either the station talking or the one it's calling. Each one links to its **QRZ.com**
+  page (where most hams keep a profile), its **FCC licence record** for US calls (with licence class and
+  expiry), **HamQTH**, and the **PSK Reporter** map of where it's been heard in the last day; the same links
+  are in its popup on the map.
 - **Morse follows up to three stations at once** in the CW passband: the strongest, plus two more locked to
   their own tones.
 - **RTTY** is decoded in USB/LSB alongside speech: amateur 170 Hz / 45.45 baud and the 450 Hz / 50 baud used

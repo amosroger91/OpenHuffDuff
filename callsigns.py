@@ -234,6 +234,9 @@ def locate(call):
                 v.update(lat=float(loc['latitude']), lon=float(loc['longitude']), grid=loc.get('gridsquare'),
                          name=(d.get('name') or '').title(), city=city, how='licence',
                          precision='licence address (FCC, via callook.info)')
+                oi, cur = d.get('otherInfo') or {}, d.get('current') or {}
+                v.update(uls=oi.get('ulsUrl'), expires=oi.get('expiryDate'),
+                         lic=(cur.get('operClass') or d.get('type') or '').title())
             elif d.get('status') == 'INVALID':
                 v['note'] = 'not in the FCC database'
         except (OSError, ValueError):

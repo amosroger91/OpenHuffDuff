@@ -68,6 +68,16 @@ async function pollMonitor() {
   if (JSON.stringify(r.calls.map(c => [c.call, c.count, !!c.loc])) !== JSON.stringify(dec.calls.map(c => [c.call, c.count, !!c.loc]))) { dec.calls = r.calls; renderCalls(); }
 }
 setInterval(pollMonitor, 500);
+// where to read more about a callsign: QRZ (where most hams have a page), the FCC licence for US calls,
+// HamQTH (free, no login), and PSK Reporter (where it has been heard or spotted in the last day)
+function callLinks(c) {
+  const base = c.call.split('/').sort((a, b) => b.length - a.length)[0], l = c.loc || {}, q = encodeURIComponent(base);
+  const ln = [[`https://www.qrz.com/db/${q}`, 'QRZ', 'QRZ.com: the station\'s profile, if it has one (free login shows more)']];
+  if (l.uls) ln.push([l.uls, 'FCC', `FCC licence record${l.lic ? ' · ' + l.lic : ''}${l.expires ? ' · expires ' + l.expires : ''}`]);
+  ln.push([`https://www.hamqth.com/${q}`, 'HamQTH', 'HamQTH: free callsign lookup']);
+  ln.push([`https://pskreporter.info/pskmap.html?preset&callsign=${q}&timerange=86400`, 'PSK map', 'PSK Reporter: where this station was heard or spotted in the last 24 h']);
+  return ln.map(([u, t, ti]) => `<a class="clink" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(ti)}">${t}</a>`).join('');
+}
 function renderCalls() {
   $('#callN').textContent = dec.calls.length ? `(${dec.calls.length})` : '';
   $('#calls').innerHTML = dec.calls.length ? dec.calls.map((c, i) => {
@@ -75,7 +85,7 @@ function renderCalls() {
     const where = l.error ? 'lookup failed' : !c.loc ? 'looking up…' : [l.name, l.city, l.country].filter(Boolean).join(', ');
     const km = l.lat != null && st.rx ? ` · ${Math.round(gc(st.rx, l)).toLocaleString()} km` : '';
     return `<div class="c"><span class="call" data-call="${esc(c.call)}">${esc(c.call)}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(l.precision || '')}">${esc(where)}<span class="hint">${km}</span></span>
-      <span class="hint">${c.count}× · ${c.freq ? c.freq.toFixed(1) : ''}</span></div>`;
+      <span class="hint">${c.count}× · ${c.freq ? c.freq.toFixed(1) : ''}</span><div class="clinks">${callLinks(c)}${l.lic ? `<span class="hint">${esc(l.lic)} licence</span>` : ''}</div></div>`;
   }).join('') : '<p class="hint" style="margin:0">None yet. A callsign in the text is looked up and put on the map.</p>';
   callsLayer.clearLayers();
   for (const c of dec.calls) {
@@ -83,7 +93,7 @@ function renderCalls() {
     const col = l.how === 'country' ? '#9aa7b2' : '#7fd1ff';
     const path = st.rx ? gcPath(st.rx, l) : null, end = path ? path[path.length - 1] : [l.lat, l.lon];
     L.circleMarker(end, {radius: l.how === 'country' ? 5 : 7, color: '#0b0f13', weight: 1.5, fillColor: col, fillOpacity: 0.95})
-      .bindTooltip(`<b>${esc(c.call)}</b> · ${esc([l.name, l.city, l.country].filter(Boolean).join(', '))}<br><span class="hint">${esc(l.precision)} · heard ${c.count}× on ${c.freq.toFixed(2)} kHz</span>`).addTo(callsLayer);
+      .bindPopup(`<b>${esc(c.call)}</b> · ${esc([l.name, l.city, l.country].filter(Boolean).join(', '))}<br><span class="hint">${esc(l.precision)} · heard ${c.count}× on ${c.freq.toFixed(2)} kHz</span><div class="clinks">${callLinks(c)}</div>`).addTo(callsLayer);
     L.marker(end, {icon: L.divIcon({className: '', html: `<div style="color:${col};font:700 11px system-ui;text-shadow:0 0 3px #000;white-space:nowrap;transform:translate(8px,-6px)">${esc(c.call)}</div>`, iconSize: [0, 0]}), interactive: false}).addTo(callsLayer);
     if (path) L.polyline(path, {color: col, weight: 1.2, opacity: 0.6, dashArray: '2 5', interactive: false}).addTo(callsLayer);
   }

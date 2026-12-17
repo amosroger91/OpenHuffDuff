@@ -267,3 +267,9 @@ details.manual[open] summary{margin-bottom:8px}
 #rxInfo .v{color:#cfd6dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rxInfo .dim{color:#6b7882}
 #rxInfo .ok{color:#5dff9d}
+
+/* callsign lookup links */
+.clinks{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:3px 0 2px}
+a.clink{font-size:10.5px;padding:1px 7px;border-radius:9px;border:1px solid #2f3d49;background:#141b21;color:#7fd1ff;text-decoration:none}
+a.clink:hover{border-color:#7fd1ff;background:#1a2630}
+#calls .c{flex-wrap:wrap}
