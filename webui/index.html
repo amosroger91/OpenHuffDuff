@@ -155,11 +155,12 @@
           <button id="autoMode" class="tbtn" title="Look at the signal and pick the mode it most likely is">Auto mode</button>
           <button id="bmBtn" class="tbtn" title="Bookmark this frequency (b)">☆</button>
         </div>
-        <div class="ctlrow" id="tsRow">
+        <div class="ctlrow tape" id="tsRow"><span class="tapeLbl">TIME SHIFT</span>
           <button id="tsBack" class="tbtn" title="Back 10 s">⏪</button>
           <button id="tsPlay" class="tbtn" title="Pause / play (space)">⏸</button>
           <button id="tsFwd" class="tbtn" title="Forward 10 s">⏩</button>
-          <input type="range" id="tsScrub" min="-300" max="0" step="0.5" value="0" title="The last 5 minutes" style="flex:1;min-width:80px;padding:0">
+          <div class="tapeTrack"><input type="range" id="tsScrub" class="fader" min="-300" max="0" step="0.5" value="0" title="The last 5 minutes">
+            <div class="tapeScale"><span id="tsMin">−5:00</span><span id="tsMid">−2:30</span><span>NOW</span></div></div>
           <span id="tsTime" class="lcdsm">LIVE</span>
           <button id="tsLive" class="tbtn on" title="Back to live">LIVE</button>
           <button id="recBtn" class="tbtn" title="Record what you hear to MP3 (from where you are in the buffer)">⏺ Rec</button>
@@ -167,7 +168,7 @@
       </div>
       <div id="right">
         <div id="scope"><canvas id="aspec" width="460" height="116"></canvas></div>
-        <div class="knobrow"><span class="lbl">Vol</span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="0.8"><button id="mute" class="key">Mute</button></div>
+        <div class="knobrow"><span class="lbl">Vol</span><input type="range" id="vol" class="fader" min="0" max="1.5" step="0.01" value="0.8"><button id="mute" class="key">Mute</button></div>
         <div class="btngrid"><button id="power">⏻ Off</button><button id="locate" title="Find where this frequency is transmitted from: records it on several receivers at once and works out the location (about 45 s)">◎ Locate</button><button id="calib" aria-pressed="false" title="Calibrate: after recording, also record a known broadcaster on the same receivers and use it to correct each receiver's path error. Adds about 1.5 minutes. Skipped automatically if no suitable station is on air or its recording is unreliable.">⚖ Calibrate</button><button id="whatIs" title="What is this signal? Looks at everything known about this frequency (schedule, band plan, what's been decoded, callsigns, the signal's shape) plus a web lookup, and asks a local AI for a verdict (w)">? What is it</button></div>
         <div id="status"></div>
         <div id="health"></div>

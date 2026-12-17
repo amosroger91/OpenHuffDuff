@@ -79,6 +79,7 @@ function tsUi() {
   $('#tsPlay').textContent = ts.paused ? '▶' : '⏸';
   $('#tsLive').classList.toggle('on', isLive);
   const sc = $('#tsScrub'); sc.min = -Math.max(1, Math.ceil(buffered));
+  const span = Math.max(1, Math.ceil(buffered)); $('#tsMin').textContent = '−' + fmtT(span); $('#tsMid').textContent = '−' + fmtT(span / 2);
   if (!sc.matches(':active')) sc.value = isLive ? 0 : -behind;
 }
 $('#tsPlay').onclick = () => tsPause(!ts.paused);
