@@ -24,6 +24,7 @@ import kiwitdoa
 import monitor
 import propagation
 import infra
+import rxhealth
 import stations
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -266,7 +267,7 @@ class Job:
         cands = kiwitdoa.usable(receivers(), P['freq'])
         pool = []
         for rmax in (2600, 4000, 6000):
-            pool = kiwitdoa.pick_ring(cands, 14, c, 400, rmax, busy)
+            pool = kiwitdoa.pick_ring(cands, 14, c, 400, rmax, busy | rxhealth.bad_keys())
             if len(pool) >= 8:
                 break
         if len(pool) < 3:
@@ -275,6 +276,9 @@ class Job:
         self.log.append('test-listening on %d receivers for 6 s…' % len(pool))
         snr = kiwitdoa.probe(pool, P['freq'], os.path.join(self.dir, 'probe'))
         self._check()
+        for r in pool:
+            k = '%s:%d' % (r['host'], r['port'])
+            rxhealth.record(k, snr.get(k) is not None, 'no data in the Locate test-listen')
         for r in sorted(pool, key=lambda r: -(snr.get('%s:%d' % (r['host'], r['port'])) or -99)):
             v = snr.get('%s:%d' % (r['host'], r['port']))
             self.log.append('  %-40s %s' % ('%s:%d' % (r['host'], r['port']), '%5.1f dB' % v if v is not None else 'no data'))
@@ -336,6 +340,10 @@ class Job:
             self.status = 'recording'
             rc = self._sh(['record', '--freq', '%.3f' % P['freq'], '--rx', ','.join(P['rx']),
                            '--seconds', str(P['seconds']), '--bw', str(P['bw']), '--out', self.dir])
+            for ln in self.log:                       # which receivers delivered the recording
+                m = re.match(r'^\s+(ok|FAIL)\s+(\S+:\d+)\s*(.*)$', ln)
+                if m:
+                    rxhealth.record(m.group(2), m.group(1) == 'ok', m.group(3), soft='busy' in m.group(3).lower())
             if rc != 0:
                 raise RuntimeError('recording failed (exit %d)' % rc)
             ref = self._record_reference() if P.get('calibrate') else None
@@ -462,7 +470,11 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self._file(os.path.join(WEB, m.group(1)), {'webp': 'image/webp', 'png': 'image/png', 'svg': 'image/svg+xml'}[m.group(2)])
             if u.path == '/api/receivers':
-                return self._json(receivers())
+                out = []
+                for r in receivers():
+                    h = rxhealth.info('%s:%d' % (r['host'], r['port']))
+                    out.append(dict(r, health=h) if h else r)
+                return self._json(out)
             if u.path == '/api/listen':
                 return self._listen(q)
             if u.path == '/api/waterfall':
@@ -735,7 +747,10 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 if _listeners.get(sid) is l:
                     _listeners.pop(sid)
-            return self._json({'error': l.why_failed()}, 502)
+            why = l.why_failed()
+            rxhealth.record('%s:%d' % (host, port), False, why, soft='channels are in use' in why)
+            return self._json({'error': why}, 502)
+        rxhealth.record('%s:%d' % (host, port), True)
         channels = int.from_bytes(hdr[22:24], 'little')
         rate = int.from_bytes(hdr[24:28], 'little')
         self.send_response(200)
@@ -768,7 +783,7 @@ class Handler(BaseHTTPRequestHandler):
 # Code changes to these modules load into the running server, so listeners keep their streams. The web
 # page is read from disk on every request already, and the solver runs as a separate process. Only a change
 # to this file itself needs a restart (and the page then reconnects on its own within a few seconds).
-HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'kiwitdoa')
+HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'kiwitdoa', 'rxhealth')
 
 
 def _hot_reload_loop():

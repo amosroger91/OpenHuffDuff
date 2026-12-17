@@ -412,6 +412,8 @@ const key = r => r.host + ':' + r.port;
 const maxF = () => st.rx ? (st.rx.band_hi_khz > 30001 ? 32000 : 30000) : 30000;
 const covers = r => r.band_lo_khz <= st.freq && st.freq <= r.band_hi_khz;
 const usable = r => r.tdoa_ready && !r.full && covers(r);
+// a receiver that often failed us counts as if it were farther away (up to 1500 km)
+const rxPenalty = r => r.health && r.health.rate != null ? (1 - r.health.rate) * 1500 : 0;
 const canListen = r => r.api_ok !== false && !r.full && covers(r);
 
 // ================================================================ map
@@ -441,6 +443,7 @@ function popupHtml(r) {
                    : '<span class="no">Not usable for TDoA' + (r.tdoa_ok ? ' (no live GPS)' : ' (disabled by owner)') + '</span>'}
     ${r.api_ok === false ? '<br><span style="color:#c5a8f0">The owner allows browser listeners only: use Open Kiwi.</span>' : ''}
     ${r.full ? '<br><span style="color:#ff9a9d">All slots in use</span>' : ''}
+    ${r.health ? `<br><span class="hint" style="color:${r.health.bad ? '#ff9a9d' : r.health.rate >= 0.8 ? '#8ff0bd' : '#ffd166'}">Worked for us ${r.health.ok} of ${r.health.ok + r.health.fail} times${r.health.bad ? ` · skipped for ${r.health.bad_min} min (${esc(r.health.why).slice(0, 70)})` : ''}</span>` : ''}
     ${!covers(r) ? '<br><span style="color:#ff9a9d">Does not cover ' + f + ' kHz</span>' : ''}
     <div class="pop-actions">
       <button data-act="listen" data-k="${esc(k)}" ${canListen(r) ? '' : 'disabled'}>▶ Listen</button>
@@ -675,8 +678,8 @@ const rc = {audioTries: 0, wfTries: 0, audioTimer: null, wfTimer: null, failed: 
 const serverUp = () => fetch('/api/infra/prefetch?bbox=0,0,0,0', {cache: 'no-store'}).then(() => true, () => false);
 function nextReceiver(r) {
   const now = Date.now();
-  return RX.filter(x => key(x) !== key(r) && canListen(x) && !(rc.failed.get(key(x)) > now))
-           .sort((a, b) => gc(r, a) - gc(r, b))[0];
+  return RX.filter(x => key(x) !== key(r) && canListen(x) && !(rc.failed.get(key(x)) > now) && !(x.health && x.health.bad))
+           .sort((a, b) => gc(r, a) + rxPenalty(a) - gc(r, b) - rxPenalty(b))[0];
 }
 async function audioLost(r, gen, why) {
   audio.stalled = false; audio.live = false; meter.target = -127;
@@ -1606,7 +1609,7 @@ async function startNearest() {
   drawSites();
   map.setView([me.lat, me.lon], 5);
   for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
-  const cands = RX.filter(r => canListen(r) && r.api_ok !== false && !r.full).sort((a, b) => gc(me, a) - gc(me, b)).slice(0, 5);
+  const cands = RX.filter(r => canListen(r) && r.api_ok !== false && !r.full && !(r.health && r.health.bad)).sort((a, b) => gc(me, a) + rxPenalty(a) - gc(me, b) - rxPenalty(b)).slice(0, 5);
   for (const r of cands) {
     if (st.rx && st.rx !== r) return;                                    // the user picked one meanwhile
     autoMsg(`Connecting to the nearest receiver: ${r.name.slice(0, 50)} (${Math.round(gc(me, r))} km away)…`);
