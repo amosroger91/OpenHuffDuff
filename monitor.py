@@ -13,6 +13,7 @@ CW: the strongest tone in the CW passband is followed with a narrow detector; ke
 are classed against an adaptive dot length (so the speed is learnt, 5-50 WPM), and turned into text.
 """
 import collections
+import os
 import re
 import threading
 import time
@@ -25,7 +26,7 @@ import callsigns
 import digimodes
 
 SETTLE = 1.0
-PARTIAL_EVERY = 0.8                  # seconds of speech between live updates
+PARTIAL_EVERY = 0.5                  # seconds of speech between live updates
 VOICE_MODES = ('am', 'amn', 'usb', 'lsb', 'nbfm')
 
 MORSE = {'.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E', '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I',
@@ -75,6 +76,10 @@ class _Whisper:
         self.wake.set()                        # the worker loads the model when it wakes with nothing to do
 
     def _lang(self, mon, a):
+        if getattr(self, 'fast', False):
+            lang = self.model.detect_language(a)[0]
+            mon.lang = lang
+            return lang
         import whisper
         mel = whisper.log_mel_spectrogram(whisper.pad_or_trim(a), self.model.dims.n_mels).to(self.model.device)
         _, probs = self.model.detect_language(mel)
@@ -83,6 +88,13 @@ class _Whisper:
         return lang
 
     def _text(self, a, lang, task, quick=False):
+        if getattr(self, 'fast', False):
+            segs, _ = self.model.transcribe(a, language=lang, task=task, beam_size=1, temperature=0.0,
+                                            condition_on_previous_text=False, no_speech_threshold=0.6,
+                                            log_prob_threshold=-1.0, compression_ratio_threshold=2.4,
+                                            without_timestamps=quick, initial_prompt=PROMPT if lang == 'en' else None)
+            segs = [s for s in segs if s.no_speech_prob < 0.6 and s.avg_logprob > -1.1 and not JUNK.match(s.text.strip())]
+            return ' '.join(s.text.strip() for s in segs).strip()
         kw = dict(fp16=self.device == 'cuda', temperature=0.0, condition_on_previous_text=False,
                   no_speech_threshold=0.6, logprob_threshold=-1.0, compression_ratio_threshold=2.4,
                   without_timestamps=quick)
@@ -92,12 +104,26 @@ class _Whisper:
         return ' '.join(s['text'].strip() for s in segs).strip()
 
     def _load(self):
-        import whisper
         import torch
         self.device = 'cuda' if torch.cuda.is_available() else 'cpu'
         name = 'small' if self.device == 'cuda' else 'base'
-        self.model = whisper.load_model(name, device=self.device)
-        self.name = name
+        try:                                   # faster-whisper: same model, 1.5-2.5x quicker
+            try:                               # its GPU build needs CUDA 12 cuBLAS (pip: nvidia-cublas-cu12)
+                import nvidia.cublas
+                d = os.path.join(list(nvidia.cublas.__path__)[0], 'bin')
+                if d not in os.environ.get('PATH', ''):
+                    os.environ['PATH'] = d + os.pathsep + os.environ.get('PATH', '')
+            except Exception:
+                pass
+            from faster_whisper import WhisperModel
+            m = WhisperModel(name, device=self.device, compute_type='float16' if self.device == 'cuda' else 'int8')
+            m.detect_language(np.zeros(16000, np.float32))     # fails here if the GPU libraries are missing
+            self.model, self.fast, self.name = m, True, 'faster-whisper ' + name
+            return
+        except Exception as e:
+            self.fast_err = str(e)
+        import whisper
+        self.model, self.fast, self.name = whisper.load_model(name, device=self.device), False, name
 
     def _run(self):
         while True:
@@ -211,7 +237,7 @@ class _Voice:
                     self.pre.clear()
                     self.segno += 1
                     self.mon.voice_seg = self.segno
-                    self.next_partial = 0.8                          # first words after 0.8 s of talking
+                    self.next_partial = 0.6                          # first words after 0.6 s of talking
 
     def _a16(self, seg):
         a = np.concatenate(seg)
@@ -555,6 +581,10 @@ if _prev_whisper is not None and getattr(_prev_whisper, 'model', None) is not No
     _whisper = _Whisper()
     _whisper.model, _whisper.device = _prev_whisper.model, _prev_whisper.device
     _whisper.name = getattr(_prev_whisper, 'name', None)
+    _whisper.fast = getattr(_prev_whisper, 'fast', False)
+    if not _whisper.fast and not getattr(_prev_whisper, 'fast_tried', False):
+        _whisper.model = None                  # reload once to pick up faster-whisper
+    _whisper.fast_tried = True
 for _m in list(_mons.values()):
     with _m.lock:
         _m.__class__ = Monitor

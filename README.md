@@ -114,7 +114,7 @@ Optional extras:
 | For | Install |
 |---|---|
 | MP3 recording | [ffmpeg](https://ffmpeg.org/) on your PATH |
-| Speech-to-text and translation | `pip install openai-whisper` (a CUDA build of PyTorch makes it fast; it falls back to a smaller model on CPU) |
+| Speech-to-text and translation | `pip install -r requirements-speech.txt` (openai-whisper plus faster-whisper, about 2× quicker; a CUDA build of PyTorch makes it fast; it falls back to a smaller model on CPU) |
 | FT8 decoding | [WSJT-X](https://wsjt.sourceforge.io/) installed (its `jt9` decoder is found on the PATH or in the usual install folders) |
 
 The first start downloads the EiBi schedule, the callsign prefix list and the KiwiSDR reference sites
@@ -283,9 +283,14 @@ on the waterfall in CW mode snaps to 10 Hz and puts that trace in the middle of 
   ends it. Files are in `recordings/` and listed in the side panel.
 
 ### Decoded text and callsigns
-- Once the dial has been still for 2 s, **speech** (AM/SSB/FM modes) is written out by OpenAI Whisper
-  running locally (GPU if present, `small` model; CPU falls back to `base`), and **Morse** (CW mode) by a
-  built-in decoder that finds the tone and learns the speed (5–50 WPM). Nothing is sent online.
+- Once the dial has been still for 1 s, **speech** (AM/SSB/FM modes) is written out by Whisper running
+  locally (faster-whisper if installed, else OpenAI Whisper; GPU if present, `small` model; CPU falls back
+  to `base`), and **Morse** (CW mode) by a built-in decoder that finds the tone and learns the speed
+  (5–50 WPM). Nothing is sent online.
+- **Speech shows as it's spoken**: the words so far are re-transcribed every 0.5 s and shown with a cursor
+  in the frequency display; when the speaker pauses, the full line replaces them. With faster-whisper on a
+  GPU, the first words appear under a second after speech starts and the final line about 0.3 s after it
+  ends.
 - **Other languages are translated to English**: Whisper detects the language of each stretch of speech,
   then gives the English translation with the original underneath (tested on Radio Martí's Spanish).
 - **Callsigns** are picked out of both, including spoken phonetics ("whiskey one alpha whiskey" → W1AW),
