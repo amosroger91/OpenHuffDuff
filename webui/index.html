@@ -10,11 +10,13 @@
 </head>
 <body>
 <div id="boot">
-  <div class="inner">
-    <img src="/static/tesla.webp" alt="">
-    <blockquote>If you want to find the secrets of the universe, think in terms of energy, frequency and vibration.<cite>Nikola Tesla</cite></blockquote>
-    <div class="status"><div class="track"><i></i></div><div class="msg" id="bootMsg">Connecting…</div></div>
-  </div>
+  <div class="crt"><div class="screen">
+    <div class="bootTop"><img src="/static/tesla.webp" alt=""><div class="brand">OPENHUFFDUFF<small>HF RECEIVER NETWORK · DIRECTION FINDING</small></div></div>
+    <blockquote>If you want to find the secrets of the universe, think in terms of energy, frequency and vibration.<cite>— Nikola Tesla</cite></blockquote>
+    <div class="dial"><div class="scale"><span>3</span><span>6</span><span>9</span><span>12</span><span>15</span><span>18</span><span>21</span><span>24</span><span>27</span><span>30</span></div><i class="needle"></i><b>MHz</b></div>
+    <div id="bootLog"></div>
+    <div class="line"><span class="prompt">&gt;</span><span id="bootMsg">Warming up…</span><span class="cur">█</span></div>
+  </div></div>
 </div>
 <div id="app" class="noside">
 <aside>
@@ -154,6 +156,7 @@
           <select id="scanDwell" title="How long to stay on each signal"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="60">1 min</option></select>
           <button id="autoMode" class="tbtn" title="Look at the signal and pick the mode it most likely is">Auto mode</button>
           <button id="bmBtn" class="tbtn" title="Bookmark this frequency (b)">☆</button>
+          <button id="logBtn" class="tbtn" title="E-logbook: every callsign heard, with frequency, mode, time and receiver (l)">📖 Log</button>
         </div>
         <div class="ctlrow tape" id="tsRow"><span class="tapeLbl">TIME SHIFT</span>
           <button id="tsBack" class="tbtn" title="Back 10 s">⏪</button>

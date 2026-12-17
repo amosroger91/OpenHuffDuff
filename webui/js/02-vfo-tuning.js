@@ -29,6 +29,7 @@ function setFreq(f, opts = {}) {
   if (curJob && Math.abs(f - curJob.freq) > 0.05) cancelJob(`you tuned away from ${curJob.freq.toFixed(2)} kHz`);
   if (st.rx && audio.live) { clearTimeout(tuneTimer); tuneTimer = setTimeout(sendTune, 60); }
   if (!opts.noRecenter) keepInView();
+  if (typeof saveTuned === 'function') saveTuned();     // so a reload comes back here
 }
 function setMode(m, opts = {}) {
   st.mode = m; st.step = MODE_STEP[m]; $('#step').value = String(st.step);

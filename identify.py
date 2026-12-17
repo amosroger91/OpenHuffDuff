@@ -45,7 +45,7 @@ def _tfile(khz):
 
 def log_line(d):
     """Append one decoded line (dict with t, freq, mode, kind, text, ...) to its channel's file."""
-    if d.get('kind') == 'tune' or not d.get('text') or not d.get('freq'):
+    if d.get('kind') == 'tune' or not d.get('text') or not d.get('freq') or os.environ.get('OHD_NO_LOG'):
         return
     rec = {k: d.get(k) for k in ('t', 'freq', 'mode', 'kind', 'text', 'original', 'lang', 'lang_name', 'calls',
                                  'snr', 'hz', 'tone', 'wpm', 'rx') if d.get(k) not in (None, '', [])}

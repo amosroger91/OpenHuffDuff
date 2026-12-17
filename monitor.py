@@ -22,8 +22,10 @@ import queue
 import numpy as np
 from scipy.signal import butter, sosfilt, sosfilt_zi, resample_poly
 
+import sys
 import callsigns
 import identify
+import logbook
 import digimodes
 
 SETTLE = 1.0
@@ -533,7 +535,11 @@ class Monitor:
             self.lines.append(line)
             del self.lines[:-300]
         rx = getattr(self, 'rx', None)
-        identify.log_line(dict(line, rx=rx.get('host') if isinstance(rx, dict) else rx))    # channel transcript on disk
+        tap = sys.modules.get('audiotap')
+        host = getattr(tap.find(self.sid), 'host', None) if tap else None
+        identify.log_line(dict(line, rx=host or rx))                               # channel transcript on disk
+        for c in calls:                                                            # e-logbook
+            logbook.observe(c, self.freq, self.mode, kind, text, host=host)
         for c in calls:
             self._spot(c, kind)
 

@@ -5,8 +5,41 @@ the file changes. So a new endpoint added here works straight away, and nobody's
 """
 import sys
 
+import importlib
+import os
+import threading
+import time
+
 import identify
+import logbook
 import monitor
+
+# modules added after the server started aren't in its hot-reload list: reload them here when they change
+EXTRA_HOT = ('logbook',)
+
+
+def _watch():
+    mt = {}
+    while True:
+        for name in EXTRA_HOT:
+            m = sys.modules.get(name)
+            try:
+                t = os.path.getmtime(m.__file__)
+            except (OSError, AttributeError, TypeError):
+                continue
+            if mt.get(name) not in (None, t):
+                try:
+                    importlib.reload(m)
+                    print('hot reload: %s' % name, flush=True)
+                except Exception as e:
+                    print('hot reload of %s failed: %s' % (name, e), flush=True)
+            mt[name] = t
+        time.sleep(2)
+
+
+if not getattr(sys, '_ohd_ext_watch', False):
+    sys._ohd_ext_watch = True
+    threading.Thread(target=_watch, daemon=True).start()
 
 
 def _srv():
@@ -15,6 +48,17 @@ def _srv():
 
 def _send(h, obj, code=200):
     h._json(obj, code)
+    return True
+
+
+def _download(h, text, name, ctype):
+    b = text.encode('utf-8')
+    h.send_response(200)
+    h.send_header('Content-Type', ctype + '; charset=utf-8')
+    h.send_header('Content-Disposition', 'attachment; filename="%s"' % name)
+    h.send_header('Content-Length', str(len(b)))
+    h.end_headers()
+    h.wfile.write(b)
     return True
 
 
@@ -29,6 +73,15 @@ def handle(h, method, path, q, body):
         if path == '/api/transcript':
             return _send(h, {'lines': identify.transcript(float(q['f']), tol=float(q.get('tol', 2.5)),
                                                          since_s=float(q.get('since', 86400)), limit=500)})
+        if path == '/api/logbook':
+            if q.get('view') == 'stations':
+                return _send(h, {'stations': logbook.stations(q.get('q', ''))})
+            return _send(h, {'entries': logbook.entries(q.get('q', ''), int(q.get('limit', 2000)))})
+        if path == '/api/logbook/export':
+            stamp = time.strftime('%Y%m%d-%H%M', time.gmtime())
+            if q.get('fmt') == 'adif':
+                return _download(h, logbook.to_adif(q.get('q', '')), 'openhuffduff-log-%s.adi' % stamp, 'text/plain')
+            return _download(h, logbook.to_csv(q.get('q', '')), 'openhuffduff-log-%s.csv' % stamp, 'text/csv')
         if path == '/api/ext/version':
             return _send(h, {'ok': True})
     if method == 'POST':

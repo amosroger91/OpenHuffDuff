@@ -5,6 +5,15 @@ var youMarker = null;
 function autoMsg(t) { const m = $('#autoMsg'); m.style.display = t ? '' : 'none'; m.textContent = t || ''; if (t && !boot.done) $('#bootMsg').textContent = t.replace(/\s*\(.*?\)/g, '').replace(/ \| [^,]*/, '').replace(/^Listening on the nearest receiver that would take us/, 'Listening').replace(/…$/, '') + (t.endsWith('…') ? '…' : ''); }
 // ---------------- loading screen: stays until the radio is streaming (or start-up gives up)
 const boot = {done: false, t0: performance.now()};
+// each step the start-up gets past moves up into the boot log as [ OK ]
+new MutationObserver(() => {
+  const m = $('#bootMsg').textContent.trim(), log = $('#bootLog');
+  if (boot.last && boot.last !== m && log && !/^Warming/.test(boot.last)) {
+    const d = document.createElement('div'); d.textContent = boot.last.replace(/…$/, ''); log.appendChild(d);
+    while (log.children.length > 4) log.firstChild.remove();
+  }
+  boot.last = m;
+}).observe($('#bootMsg'), {childList: true, characterData: true, subtree: true});
 function bootDone(delay = 0) {
   if (boot.done) return; boot.done = true;
   setTimeout(() => { $('#boot').classList.add('gone'); setTimeout(() => $('#boot').remove(), 900); }, delay);
@@ -17,7 +26,9 @@ $('#sideOpen').onclick = () => setSide(true);
 $('#sideClose').onclick = () => setSide(false);
 // ---- pick up where you left off: receiver, frequency, mode, step and waterfall view survive a reload
 const RESUME_KEY = 'lastTuned';
+var resumePending = true;                 // until start-up has settled, don't overwrite the saved receiver
 function saveTuned() {
+  if (resumePending !== false && !st.rx) return;
   try {
     const v = wf.view;
     localStorage.setItem(RESUME_KEY, JSON.stringify({freq: st.freq, mode: st.mode, step: st.step,
@@ -29,6 +40,9 @@ function lastTuned() { try { return JSON.parse(localStorage.getItem(RESUME_KEY) 
 setInterval(saveTuned, 2000);
 window.addEventListener('pagehide', saveTuned);
 async function resumeLast(last) {
+  try { return await resumeTry(last, 0); } finally { resumePending = false; }
+}
+async function resumeTry(last, attempt) {
   if (!last || !last.host) return false;
   for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
   const r = RX.find(x => x.host === last.host && (!last.port || +x.port === +last.port));
@@ -45,8 +59,14 @@ async function resumeLast(last) {
     autoMsg(`Back where you left off: ${r.name.slice(0, 60)}, ${st.freq.toFixed(3)} kHz ${st.mode.toUpperCase()}.`);
     return true;
   }
-  autoMsg(`${r.name.slice(0, 50)} didn't answer: finding the nearest receiver instead…`);
   stopStreams(true);
+  if (attempt === 0) {                    // the page we just left may still hold its slot for a few seconds
+    autoMsg(`${r.name.slice(0, 50)} is busy: trying again…`);
+    await sleep(4000);
+    if (!st.rx) return resumeTry(last, 1);
+    return true;
+  }
+  autoMsg(`${r.name.slice(0, 50)} didn't answer: finding the nearest receiver instead…`);
   return false;
 }
 async function startNearest() {

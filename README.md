@@ -205,6 +205,15 @@ default with ticks, `--toa off` to disable). Cross-checked, each run calibrated 
 10 MHz improved **174 -> 107 km** (receivers all on one side, where the range helps most), 15 MHz
 unchanged at 88 km. Two runs only, so the extra-delay values will firm up with more.
 
+
+### E-logbook and QSL cards
+
+Every callsign the decoders pick out (speech, Morse, RTTY, FT8) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode, decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
+
+- **📖 Log** (or the `l` key) opens the logbook over the map. **Heard** lists every observation; **Stations** groups them by callsign with bands, modes and receivers. Click a row for the words heard, lookup links (QRZ, FCC, HamQTH, PSK Reporter) and *Show on map*; click a frequency to tune there.
+- **CSV ↓ / ADIF ↓** download the log (filtered by the search box). ADIF entries are marked `SWL=Y`: heard, not worked.
+- **QSL cards:** each new station logged pops up over the map as a vintage-style QSL card. Click one to open the logbook.
+
 ## The web UI in detail
 
 **Listen.** Click a receiver, then **▶ Listen**. The radio panel under the map shows:

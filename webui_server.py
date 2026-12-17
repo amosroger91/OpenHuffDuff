@@ -818,7 +818,7 @@ class Handler(BaseHTTPRequestHandler):
 # page is read from disk on every request already, and the solver runs as a separate process. Only a change
 # to this file itself needs a restart (and the page then reconnects on its own within a few seconds).
 HOT_MODULES = ('bandplan', 'callsigns', 'stations', 'propagation', 'infra', 'tdoa_geo', 'tdoa_receivers', 'tdoa_io',
-               'tdoa_corr', 'kiwitdoa', 'rxhealth', 'knownlog', 'digimodes', 'ionosphere', 'identify', 'monitor', 'api_ext')
+               'tdoa_corr', 'kiwitdoa', 'rxhealth', 'knownlog', 'digimodes', 'ionosphere', 'identify', 'logbook', 'monitor', 'api_ext')
 
 
 def _hot_reload_loop():
