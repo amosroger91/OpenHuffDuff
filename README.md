@@ -138,6 +138,8 @@ You need Python 3.10 or newer.
 sets up a private Python environment (`.venv`) and installs what's needed; every run starts the server and
 opens the page. `tools/make-shortcut.ps1` puts a desktop shortcut with the Tesla icon on Windows.
 
+**Always on (Windows):** `powershell -File tools\keep-running.ps1` runs the server with a watchdog that starts it again within a few seconds if it ever stops; output goes to `data\server.log`, and `tools\stop-server.ps1` stops both. Run it hidden or from Task Scheduler at log-on to keep the server up without a window.
+
 **By hand:**
 
 ```
