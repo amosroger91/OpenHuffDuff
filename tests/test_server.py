@@ -1,5 +1,5 @@
 """The web server starts, serves the page, its joined script parses, and the local APIs answer."""
-import json, os, shutil, socket, subprocess, sys, tempfile, time, unittest, urllib.request
+import json, os, shutil, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request
 
 from tests.helpers import ROOT
 
@@ -62,3 +62,23 @@ class Server(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Security(Server):
+    """Another web page in the browser must not be able to use or read the local server."""
+    def code(self, path, method='GET', headers=None, data=None):
+        r = urllib.request.Request('http://127.0.0.1:%d%s' % (self.port, path), method=method, headers=headers or {}, data=data)
+        try:
+            return urllib.request.urlopen(r, timeout=20).status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_cross_site_refused(self):
+        self.assertEqual(self.code('/api/conversation/reset', 'POST', {'Origin': 'https://evil.example', 'Content-Type': 'text/plain'},
+                                   b'{"confirm":"erase"}'), 403)
+        self.assertEqual(self.code('/api/station', headers={'Sec-Fetch-Site': 'cross-site'}), 403)
+        self.assertEqual(self.code('/api/station', headers={'Host': 'attacker.example:%d' % self.port}), 403)
+        self.assertEqual(self.code('/api/station', headers={'Sec-Fetch-Site': 'same-origin', 'User-Agent': 'Mozilla/5.0'}), 200)
+
+    def test_only_known_receivers(self):
+        self.assertEqual(self.code('/api/listen?sid=abcd1234&host=example.com&port=80&freq=7000&mode=am'), 400)

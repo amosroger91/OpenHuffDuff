@@ -11,6 +11,7 @@ import glob
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -46,6 +47,41 @@ _receivers = {'t': 0, 'data': []}
 _listeners = {}             # sid -> Listener (audio)
 _waterfalls = {}            # sid -> Listener (waterfall, paired with the audio one)
 _jobs = {}                  # id -> Job
+
+
+# ----------------------------------------------------------------------------- who may talk to this server
+# The server listens on this computer only, but a web page open in your browser could still send it requests
+# (cross-site requests) or reach it under its own host name (DNS rebinding). So every request must:
+#  - be addressed to localhost / 127.0.0.1 / [::1] on our port (stops DNS rebinding);
+#  - not come from another site: Origin, when sent, must be ours; Sec-Fetch-Site must be same-origin or none;
+#  - from a browser that doesn't send Sec-Fetch-Site, carry the SameSite=Strict cookie set with the page.
+TOKEN = secrets.token_urlsafe(24)
+
+
+def request_allowed(h):
+    port = h.server.server_address[1]
+    ours = {'127.0.0.1:%d' % port, 'localhost:%d' % port, '[::1]:%d' % port}
+    if (h.headers.get('Host') or '').lower() not in ours:
+        return False, 'wrong host'
+    org = h.headers.get('Origin')
+    if org and org.lower() not in {'http://' + x for x in ours}:
+        return False, 'request from another site'
+    sfs = (h.headers.get('Sec-Fetch-Site') or '').lower()
+    if sfs in ('cross-site', 'same-site'):
+        return False, 'request from another site'
+    if not sfs and 'mozilla' in (h.headers.get('User-Agent') or '').lower():
+        ck = h.headers.get('Cookie') or ''
+        if ('ohd=' + TOKEN) not in ck and h.path.split('?')[0] not in ('/', '/index.html'):
+            return False, 'reload the page'
+    return True, ''
+
+
+def known_receiver(host, port):
+    """Only connect to receivers in the public KiwiSDR list, never to an arbitrary address."""
+    try:
+        return any(r['host'].lower() == host.lower() and int(r['port']) == int(port) for r in receivers())
+    except Exception:
+        return False
 
 
 def check_host(h):
@@ -450,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
-    def _file(self, path, ctype=None):
+    def _file(self, path, ctype=None, cookie=None):
         if not os.path.isfile(path):
             return self._json({'error': 'not found'}, 404)
         ext = os.path.splitext(path)[1].lower()
@@ -461,15 +497,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(b)))
+        if cookie:
+            self.send_header('Set-Cookie', cookie)
+            self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(b)
 
+    def _guard(self):
+        ok, why = request_allowed(self)
+        if not ok:
+            self._json({'error': 'refused: ' + why}, 403)
+        return ok
+
     def do_GET(self):
+        if not self._guard():
+            return
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         try:
             if u.path in ('/', '/index.html'):
-                return self._file(os.path.join(WEB, 'index.html'))
+                return self._file(os.path.join(WEB, 'index.html'), cookie='ohd=%s; Path=/; HttpOnly; SameSite=Strict' % TOKEN)
             if u.path == '/static/app.css':
                 return self._file(os.path.join(WEB, 'app.css'), 'text/css; charset=utf-8')
             if u.path == '/static/app.js':          # the page script, kept as section files, joined in order
@@ -604,6 +651,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({'error': str(e)}, 400)
 
     def do_POST(self):
+        if not self._guard():
+            return
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         n = int(self.headers.get('Content-Length') or 0)
@@ -686,7 +735,10 @@ class Handler(BaseHTTPRequestHandler):
         rx = []
         for hp in b.get('rx', []):
             h, _, p = str(hp).partition(':')
-            rx.append('%s:%d' % (check_host(h), check_port(p or 8073)))
+            h, p = check_host(h), check_port(p or 8073)
+            if not known_receiver(h, p):
+                raise ValueError('%s:%d is not in the public KiwiSDR list' % (h, p))
+            rx.append('%s:%d' % (h, p))
         # A KiwiSDR refuses a second connection from the same address, and a new one can kick out the
         # first: leave out any receiver this computer is listening on right now.
         with _lock:
@@ -766,6 +818,8 @@ class Handler(BaseHTTPRequestHandler):
         if not re.match(r'^[\w\-]{4,64}$', sid):
             raise ValueError('bad sid')
         host, port = check_host(q.get('host')), check_port(q.get('port', 8073))
+        if not known_receiver(host, port):
+            raise ValueError('%s:%d is not in the public KiwiSDR list' % (host, port))
         freq = float(q.get('freq', 0))
         if not 0 < freq <= 32000:
             raise ValueError('frequency out of range')
