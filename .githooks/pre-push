@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs every test (server, security, database, decoders, solver, and the page in a headless browser) before a
+# push; a failure stops the push. Enable once per clone:  git config core.hooksPath .githooks
+# The slower Locate accuracy check runs too when OHD_KNOWN_RUNS=1 is set.
+echo "pre-push: running tests..."
+python -m unittest discover -s tests -t . || { echo "pre-push: tests failed, push stopped"; exit 1; }
