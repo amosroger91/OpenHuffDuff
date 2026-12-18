@@ -11,12 +11,13 @@ import threading
 import time
 
 import identify
+import conversation
 import geolayers
 import logbook
 import monitor
 
 # modules added after the server started aren't in its hot-reload list: reload them here when they change
-EXTRA_HOT = ('logbook', 'geolayers')
+EXTRA_HOT = ('logbook', 'geolayers', 'conversation')
 
 
 def _watch():
@@ -74,6 +75,11 @@ def handle(h, method, path, q, body):
         if path == '/api/transcript':
             return _send(h, {'lines': identify.transcript(float(q['f']), tol=float(q.get('tol', 2.5)),
                                                          since_s=float(q.get('since', 86400)), limit=500)})
+        if path == '/api/conversations':
+            return _send(h, {'sessions': conversation.listing()})
+        if path == '/api/conversation':
+            c = conversation.get(q.get('id', ''))
+            return _send(h, c if c else {'error': 'no such conversation'}, 200 if c else 404)
         if path in ('/api/geo/cq', '/api/geo/itu'):
             b = geolayers.zones(path[-3:].strip('/')).encode('utf-8')
             h.send_response(200); h.send_header('Content-Type', 'application/json'); h.send_header('Cache-Control', 'max-age=86400')

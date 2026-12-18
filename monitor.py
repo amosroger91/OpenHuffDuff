@@ -272,8 +272,37 @@ class _Voice:
         if dur < 0.7:
             self.mon.state['voice_partial'] = ''
             return
+        t1 = time.time() - self.quiet * 0.03
+        self.mon.__dict__.setdefault('seg_feat', {})[self.t0] = dict(rssi=self.mon.rssi_between(self.t0, t1), f0=_pitch(seg, self.fs))
         if not whisper_engine().submit(self.mon, self.mon.gen, self._a16(seg), self.t0):
             self.mon.state['voice_status'] = 'busy: skipped a stretch of audio'
+
+
+def _pitch(seg, fs):
+    """Median voice pitch (Hz) of a speech segment: autocorrelation of its loud 40 ms frames, 70-300 Hz.
+    Used with signal strength to tell speakers apart."""
+    try:
+        a = np.concatenate(seg).astype(np.float64)
+        n = int(fs * 0.04); lo, hi = int(fs / 300), int(fs / 70)
+        fr = [a[i:i + n] for i in range(0, len(a) - n, n)]
+        if not fr:
+            return None
+        e = np.array([np.mean(f * f) for f in fr]); thr = np.percentile(e, 50)
+        out = []
+        for f, en in zip(fr, e):
+            if en < thr:
+                continue
+            f = f - f.mean()
+            c = np.correlate(f, f, 'full')[n - 1:]
+            if c[0] <= 0:
+                continue
+            c = c / c[0]
+            k = lo + int(np.argmax(c[lo:hi]))
+            if c[k] > 0.35:
+                out.append(fs / k)
+        return round(float(np.median(out)), 1) if len(out) >= 3 else None
+    except Exception:
+        return None
 
 
 # ----------------------------------------------------------------------------- Morse
@@ -499,7 +528,23 @@ class Monitor:
                 self.voice_seg, self.lang = 0, None
                 self.add_line('tune', '%.2f kHz %s' % (freq, mode.upper()), time.time())
 
+    def _sample_rssi(self):
+        """The receiver's S-meter (dBm) now, from the audio listener's stream; kept for 60 s."""
+        L = getattr(sys.modules.get('__main__'), '_listeners', {}).get(self.sid)
+        v = getattr(L, 'rssi', None)
+        if v is None:
+            return
+        h = self.__dict__.setdefault('rssi_hist', collections.deque(maxlen=4000))
+        now = time.time()
+        if not h or now - h[-1][0] > 0.1:
+            h.append((now, v))
+
+    def rssi_between(self, t0, t1):
+        h = [v for t, v in list(self.__dict__.get('rssi_hist') or []) if t0 <= t <= t1]
+        return round(float(np.median(h)), 1) if h else None
+
     def feed(self, b):
+        self._sample_rssi()
         b = self._left + b
         n = len(b) // 2 * 2
         self._left = b[n:]
@@ -557,6 +602,9 @@ class Monitor:
                     calls.append(c)
         with self.lock:
             self.seq += 1
+            if kind == 'voice':
+                f = self.__dict__.get('seg_feat', {}).pop(t0, None) or {}
+                kw.update({k: v for k, v in f.items() if v is not None})
             line = dict(seq=self.seq, kind=kind, text=text, t=t0, freq=self.freq, mode=self.mode, calls=calls, **kw)
             self.lines.append(line)
             del self.lines[:-300]

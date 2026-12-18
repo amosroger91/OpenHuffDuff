@@ -381,13 +381,13 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
   color:#ffb547;text-shadow:0 0 6px rgba(255,170,60,.55)}
 
 /* ---------- e-logbook: a bound log book over the whole window; StPageFlip turns its pages */
-#lbWrap{position:fixed;inset:0;z-index:3500;display:none;flex-direction:column;align-items:center;padding:12px 28px 22px;gap:14px;
+:is(#lbWrap,#cvWrap){position:fixed;inset:0;z-index:3500;display:none;flex-direction:column;align-items:center;padding:12px 28px 22px;gap:14px;
   background:radial-gradient(ellipse at 50% 55%,rgba(40,28,16,.55),rgba(4,6,9,.82));}
-#lbWrap.open{display:flex;animation:lbFade .35s ease-out both}
-#lbWrap.leaving{animation:lbFade .4s ease-in reverse both}
+:is(#lbWrap,#cvWrap).open{display:flex;animation:lbFade .35s ease-out both}
+:is(#lbWrap,#cvWrap).leaving{animation:lbFade .4s ease-in reverse both}
 @keyframes lbFade{from{opacity:0}to{opacity:1}}
 /* toolbar: a strip of the same paper, full width */
-#lbBar{width:100%;flex:none;border-radius:4px;background:#efe4c8;box-shadow:0 0 0 3px #5c2219,0 0 0 4px #2c0e0a,0 8px 20px rgba(0,0,0,.5);
+:is(#lbBar,#cvBar){width:100%;flex:none;border-radius:4px;background:#efe4c8;box-shadow:0 0 0 3px #5c2219,0 0 0 4px #2c0e0a,0 8px 20px rgba(0,0,0,.5);
   color:#3b2f22;font-family:Georgia,'Times New Roman',serif;position:relative;z-index:3}
 .pageHead{display:flex;align-items:center;gap:8px;padding:9px 14px;flex-wrap:wrap}
 .pageTitle{font:700 20px/1 Georgia,serif;letter-spacing:.06em;margin-right:8px;color:#5a2a1c;font-variant:small-caps}
@@ -421,19 +421,19 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
 #lfErr{color:#c0392b;font:italic 12px Georgia,serif}
 
 /* the stage holds the book; closed, it shifts left so the front cover (the right half) sits in the middle */
-#lbStage{position:relative;flex:none;transition:transform .95s cubic-bezier(.45,.05,.3,1);animation:lbRise .6s cubic-bezier(.2,.8,.3,1) both}
-#lbStage.closed{transform:translateX(-25%)}
+:is(#lbStage,#cvStage){position:relative;flex:none;transition:transform .95s cubic-bezier(.45,.05,.3,1);animation:lbRise .6s cubic-bezier(.2,.8,.3,1) both}
+:is(#lbStage,#cvStage).closed{transform:translateX(-25%)}
 @keyframes lbRise{from{opacity:0;translate:0 60px;rotate:-2deg;scale:.9}to{opacity:1;translate:0 0;rotate:0deg;scale:1}}
-#lbWrap.leaving #lbStage{animation:lbSink .45s ease-in both}
+:is(#lbWrap,#cvWrap).leaving :is(#lbStage,#cvStage){animation:lbSink .45s ease-in both}
 @keyframes lbSink{to{opacity:0;translate:0 70px;rotate:2deg;scale:.9}}
-#lbFlip{filter:drop-shadow(0 26px 34px rgba(0,0,0,.6)) drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+:is(#lbFlip,#cvFlip){filter:drop-shadow(0 26px 34px rgba(0,0,0,.6)) drop-shadow(0 6px 10px rgba(0,0,0,.4))}
 /* page-turn buttons: brass studs either side of the book */
 .lbTurn{position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:50%;cursor:pointer;z-index:5;
   border:1px solid #2b1d0a;color:#2b1d0a;font:700 26px/36px Georgia,serif;text-align:center;padding:0;
   background:radial-gradient(circle at 35% 30%,#f2d48b,#b88a3a 55%,#6e4f1c);box-shadow:0 3px 8px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.5)}
 .lbTurn:hover{filter:brightness(1.12)}
 .lbTurn.prev{left:-52px}.lbTurn.next{right:-52px}
-#lbStage.closed .lbTurn{opacity:0;pointer-events:none}
+:is(#lbStage,#cvStage).closed .lbTurn{opacity:0;pointer-events:none}
 
 /* the leaves: cream paper, blue rules, red margin; the gutter darkens toward the spine on each side */
 .lbPage{background:#f2e8cf;overflow:hidden}
@@ -460,7 +460,7 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
 .lbT th:nth-child(5){width:18%}.lbT th:nth-child(6){width:4%}.lbT th:nth-child(9){width:4%}
 .lbT.st th:nth-child(1){width:13%}.lbT.st th:nth-child(2){width:22%}.lbT.st th:nth-child(3){width:7%}.lbT.st th:nth-child(4){width:10%}
 .lbT.st th:nth-child(5){width:14%}.lbT.st th:nth-child(6){width:13%}.lbT.st th:nth-child(7){width:9%}
-body:has(#lbWrap.open) #qslStack{display:none}
+body:has(:is(#lbWrap,#cvWrap).open) #qslStack{display:none}
 .lbT tr[data-k]{cursor:pointer}
 .lbT tr[data-k]:hover td{background:rgba(255,236,150,.4)}
 .lbT td.c{font-weight:700;font-size:15px;color:#1b2a6b;letter-spacing:.03em}
@@ -623,3 +623,14 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 .pinLbl b{position:absolute;left:-22px;top:-20px;width:14px;height:14px;border-radius:50%;background:#151c22;border:1px solid #7fd1ff;color:#cfe9ff;
   font:700 9px/12px Arial,sans-serif;text-align:center;cursor:pointer;opacity:.75}
 .pinLbl b:hover{opacity:1;background:#a3262d;border-color:#ff8a80}
+
+/* the conversation book: each speaker writes in their own ink */
+#cvWrap .pageHead select{font:14px Georgia,serif;color:#3b2f22;background:transparent;border:none;border-bottom:1px solid rgba(59,47,34,.45);max-width:520px;padding:3px 2px}
+.cvLine{line-height:28px;font-size:14px;margin:0;padding-left:68px;text-indent:-68px;color:#24367a}
+.cvLine .tm{display:inline-block;width:42px;text-indent:0;font:italic 11px Georgia,serif;color:#9a8a6c}
+.cvLine .who{font-weight:700;margin-right:6px}
+.cvLine .orig{color:#8a8aa8;font-size:.82em}
+.cvPeople{margin:0;padding:0;list-style:none}
+.cvPeople li{line-height:28px;font-size:14px}
+.cvPeople li .dim{font:italic 11.5px Georgia,serif}
+.cvNote{font:italic 12px/28px Georgia,serif;color:#8a7558}

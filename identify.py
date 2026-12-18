@@ -48,7 +48,7 @@ def log_line(d):
     if d.get('kind') == 'tune' or not d.get('text') or not d.get('freq') or os.environ.get('OHD_NO_LOG'):
         return
     rec = {k: d.get(k) for k in ('t', 'freq', 'mode', 'kind', 'text', 'original', 'lang', 'lang_name', 'calls',
-                                 'snr', 'hz', 'tone', 'wpm', 'rx') if d.get(k) not in (None, '', [])}
+                                 'snr', 'hz', 'tone', 'wpm', 'rx', 'rssi', 'f0') if d.get(k) not in (None, '', [])}
     rec['utc'] = time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(d.get('t') or time.time()))
     try:
         os.makedirs(TDIR, exist_ok=True)
