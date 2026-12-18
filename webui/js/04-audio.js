@@ -156,44 +156,68 @@ async function pollStatus(gen) {
     await sleep(250);
   }
 }
-// Audio scope drawn like an old green-phosphor CRT: graticule, a glowing trace with afterglow (each frame
-// fades the last one instead of wiping it), and a kHz scale. Scanlines, vignette and glass are CSS on #scope.
+// Audio scope drawn like a real green-phosphor CRT (an old station-monitor scope):
+//  - one thin electron beam, no fill; it's bright where it moves slowly and dim on fast vertical swings,
+//    with a soft halo (bloom) around a hot white-green core, and a little beam jitter;
+//  - P31-style persistence: each frame fades the last one rather than wiping it;
+//  - the reading is averaged like an analogue detector (quick attack, slow release) instead of raw FFT noise;
+//  - the graticule is etched on the faceplate in front of the phosphor: dim, not glowing.
+// The screen's curve, glass reflection and bezel are CSS on #scope.
 function drawASpec() {
   const c = $('#aspec'), data = new Uint8Array(audio.an.frequencyBinCount);
+  let lvl = null, pts = null;
   (function loop() {
     const d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height;
     audio.an.getByteFrequencyData(data);
+    const n = data.length / 2, sr = audio.ac ? audio.ac.sampleRate : 48000, top = 7 * d, bot = H - 11 * d;
+    // detector: per-bin attack/release, then a gentle smoothing along the sweep (the beam's finite spot)
+    if (!lvl || lvl.length !== n) lvl = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = data[i] / 255; lvl[i] += (v - lvl[i]) * (v > lvl[i] ? 0.55 : 0.16); }
+    const P = Math.max(60, Math.min(420, Math.round(W / (2.2 * d))));
+    if (!pts || pts.length !== P) pts = new Float32Array(P);
+    for (let k = 0; k < P; k++) {
+      const a = k / (P - 1) * (n - 1), i0 = Math.floor(a), f = a - i0;
+      let v = lvl[i0] * (1 - f) + lvl[Math.min(n - 1, i0 + 1)] * f;
+      const lo = Math.max(0, i0 - 1), hi = Math.min(n - 1, i0 + 2);
+      for (let q = lo; q <= hi; q++) v = Math.max(v * 0.985, lvl[q] * 0.92);
+      pts[k] = v;
+    }
+    for (let k = 1; k < P - 1; k++) pts[k] = pts[k] * 0.6 + (pts[k - 1] + pts[k + 1]) * 0.2;
+    // persistence
     g.globalCompositeOperation = 'source-over';
-    g.fillStyle = 'rgba(2,10,5,0.34)'; g.fillRect(0, 0, W, H);           // phosphor afterglow
-    // graticule
-    g.strokeStyle = 'rgba(90,200,120,0.13)'; g.lineWidth = d;
+    g.fillStyle = 'rgba(3,11,6,0.30)'; g.fillRect(0, 0, W, H);
+    // beam: halo pass then core pass, brightness falls with segment length (beam speed)
+    const xs = k => k / (P - 1) * W, ys = k => bot - pts[k] * (bot - top) + (Math.random() - 0.5) * 0.6 * d;
+    g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+    const pass = (width, rgb, alpha, blur) => {
+      g.lineWidth = width; g.shadowBlur = blur; g.shadowColor = `rgba(${rgb},${alpha})`;
+      let px = xs(0), py = ys(0);
+      for (let k = 1; k < P; k++) {
+        const x = xs(k), y = ys(k), len = Math.hypot(x - px, y - py) / d;
+        g.strokeStyle = `rgba(${rgb},${(alpha * Math.min(1, 2.4 / Math.max(1, len * 0.55))).toFixed(3)})`;
+        g.beginPath(); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); px = x; py = y;
+      }
+    };
+    pass(3.2 * d, '60,255,120', 0.16, 10 * d);         // bloom
+    pass(1.1 * d, '205,255,215', 0.85, 3 * d);         // hot core
+    g.shadowBlur = 0; g.globalCompositeOperation = 'source-over';
+    // faceplate graticule: etched, unlit, drawn fresh each frame so it never smears
+    g.strokeStyle = 'rgba(150,175,160,0.16)'; g.lineWidth = d;
     g.beginPath();
-    for (let k = 1; k < 10; k++) { const x = Math.round(k * W / 10) + .5; g.moveTo(x, 0); g.lineTo(x, H); }
-    for (let k = 1; k < 4; k++) { const y = Math.round(k * H / 4) + .5; g.moveTo(0, y); g.lineTo(W, y); }
+    for (let k = 1; k < 10; k++) { const x = Math.round(k * W / 10) + .5; g.moveTo(x, top); g.lineTo(x, bot); }
+    for (let k = 0; k <= 4; k++) { const y = Math.round(top + k * (bot - top) / 4) + .5; g.moveTo(0, y); g.lineTo(W, y); }
     g.stroke();
-    g.strokeStyle = 'rgba(90,200,120,0.22)'; g.beginPath();
-    for (let k = 1; k < 50; k++) { const x = Math.round(k * W / 50) + .5, y = Math.round(H / 2) + .5; g.moveTo(x, y - 2 * d); g.lineTo(x, y + 2 * d); }
+    g.strokeStyle = 'rgba(150,175,160,0.24)'; g.beginPath();
+    const yc = Math.round((top + bot) / 2) + .5, xc = Math.round(W / 2) + .5;
+    for (let k = 1; k < 50; k++) { const x = Math.round(k * W / 50) + .5; g.moveTo(x, yc - 2 * d); g.lineTo(x, yc + 2 * d); }
+    for (let k = 1; k < 20; k++) { const y = Math.round(top + k * (bot - top) / 20) + .5; g.moveTo(xc - 2 * d, y); g.lineTo(xc + 2 * d, y); }
     g.stroke();
-    // trace: 0 .. sampleRate/4, where speech and Morse live
-    const n = data.length / 2, sr = audio.ac ? audio.ac.sampleRate : 48000, top = 6 * d;
-    const yOf = i => H - 3 * d - data[i] / 255 * (H - top - 3 * d);
-    g.beginPath(); g.moveTo(0, H);
-    for (let i = 0; i < n; i++) g.lineTo(i / (n - 1) * W, yOf(i));
-    g.lineTo(W, H); g.closePath();
-    const fill = g.createLinearGradient(0, top, 0, H); fill.addColorStop(0, 'rgba(110,255,150,0.22)'); fill.addColorStop(1, 'rgba(110,255,150,0.02)');
-    g.fillStyle = fill; g.fill();
-    g.globalCompositeOperation = 'lighter';
-    g.beginPath();
-    for (let i = 0; i < n; i++) { const x = i / (n - 1) * W, y = yOf(i); i ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.shadowColor = 'rgba(120,255,160,0.9)'; g.shadowBlur = 8 * d;
-    g.strokeStyle = 'rgba(150,255,180,0.95)'; g.lineWidth = 1.4 * d; g.stroke();
-    g.shadowBlur = 0;
-    g.globalCompositeOperation = 'source-over';
-    // labels in phosphor
-    g.fillStyle = 'rgba(140,255,170,0.75)'; g.font = `600 ${9 * d}px ui-monospace,Consolas,monospace`;
-    g.textBaseline = 'top'; g.textAlign = 'left'; g.fillText('AF SCOPE', 5 * d, 4 * d);
-    const kmax = sr / 4000; g.textBaseline = 'bottom'; g.font = `${8 * d}px ui-monospace,Consolas,monospace`; g.fillStyle = 'rgba(120,230,150,0.5)';
-    for (let k = 2; k < kmax; k += 2) { g.textAlign = 'center'; g.fillText(k + 'k', k / kmax * W, H - 1 * d); }
+    // printed legends, in the faceplate's grey, not phosphor
+    g.fillStyle = 'rgba(170,190,178,0.55)'; g.font = `600 ${8 * d}px ui-monospace,Consolas,monospace`;
+    g.textBaseline = 'top'; g.textAlign = 'left'; g.fillText('AF', 5 * d, 2 * d);
+    g.textAlign = 'right'; g.fillText('dB', W - 5 * d, 2 * d);
+    const kmax = sr / 4000; g.textBaseline = 'bottom'; g.textAlign = 'center'; g.font = `${7.5 * d}px ui-monospace,Consolas,monospace`;
+    for (let k = 1; k < kmax; k++) g.fillText(k + 'k', k / kmax * W, H - 1 * d);
     requestAnimationFrame(loop);
   })();
 }
