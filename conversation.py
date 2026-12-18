@@ -84,9 +84,24 @@ def _own_calls(text, calls):
     return own
 
 
+def _addressed(text, calls, own):
+    """Callsigns a speaker calls rather than gives as their own: at the start of the line ("W1ABC, this is ..."),
+    or right after 'for', 'to', 'calling', 'hello'."""
+    t = ' ' + re.sub(r'[^A-Z0-9/ ]', ' ', text.upper()) + ' '
+    w = t.split()
+    out = []
+    for c in calls:
+        if c in own:
+            continue
+        if c in w[:2] or re.search(r'\b(?:FOR|TO|CALLING|HELLO|HI|THANKS|THANK YOU|GOOD MORNING|GOOD EVENING|ROGER)\s+' + re.escape(c) + r'\b', t):
+            out.append(c)
+    return out
+
+
 def speakers(s):
     """Assign each line of session s to a speaker; name speakers by the callsign they give as their own."""
     spk = []                                       # {rssi, f0, n, votes: {call: n}}
+    called = []                                    # (speaker, callsign they called, when)
     for r in s['lines']:
         rs, f0 = r.get('rssi'), r.get('f0')
         if rs is None:
@@ -109,8 +124,12 @@ def speakers(s):
         p['n'] += 1; p['sum_r'] += rs; p['rssi'] = p['sum_r'] / p['n']
         if f0:
             p['nf'] += 1; p['sum_f'] += f0; p['f0'] = p['sum_f'] / p['nf']
-        for c in _own_calls(r['text'], r.get('calls') or []):
+        own = _own_calls(r['text'], r.get('calls') or [])
+        for c in own:
             p['votes'][c] = p['votes'].get(c, 0) + 1
+            p.setdefault('first', {}).setdefault(c, r['t'])
+        for c in _addressed(r['text'], r.get('calls') or [], own):
+            called.append((best, c, r['t']))
         r['_spk'] = best
     # name: strongest-voted callsign, each callsign used once (the speaker with most votes for it wins)
     taken, names = {}, {}
@@ -119,15 +138,34 @@ def speakers(s):
         if spk[i]['votes'].get(c, 0):
             taken.setdefault(i, []).append((spk[i]['votes'][c], c))
     order = sorted(range(len(spk)), key=lambda i: s['lines'].index(next(r for r in s['lines'] if r.get('_spk') == i)))
+    how = {}
+    for i in taken:
+        c = max(taken[i])[1]
+        names[i] = c; how[i] = ('gave their call', spk[i].get('first', {}).get(c))
+    # someone called by name ("W1ABC, this is K2XYZ") is one of the *other* speakers: when only one other
+    # speaker is still unnamed, that's them
+    for _ in range(3):
+        used, votes = set(names.values()), {}
+        for a, c, t in called:
+            if c in used:
+                continue
+            cand = [i for i in order if i != a and i not in names]
+            if len(cand) == 1:
+                v = votes.setdefault((cand[0], c), [0, t, names.get(a)])
+                v[0] += 1
+        if not votes:
+            break
+        for (i, c), (k, t, by) in sorted(votes.items(), key=lambda kv: -kv[1][0]):
+            if i not in names and c not in names.values():
+                names[i] = c; how[i] = ('called by ' + by if by else 'called by name', t)
     n = 0
     for i in order:
-        if i in taken:
-            names[i] = max(taken[i])[1]
-        else:
+        if i not in names:
             n += 1
             names[i] = 'Person %d' % n
-    people = [dict(id=i, name=names[i], call=names[i] if i in taken else None, rssi=round(spk[i]['rssi'], 1),
-                   f0=round(spk[i]['f0']) if spk[i]['f0'] else None, lines=spk[i]['n']) for i in order]
+    people = [dict(id=i, name=names[i], call=names[i] if i in how else None, rssi=round(spk[i]['rssi'], 1),
+                   f0=round(spk[i]['f0']) if spk[i]['f0'] else None, lines=spk[i]['n'],
+                   named=how[i][0] if i in how else None, named_at=how[i][1] if i in how else None) for i in order]
     lines = []
     for r in s['lines']:
         i = r.pop('_spk', None)
