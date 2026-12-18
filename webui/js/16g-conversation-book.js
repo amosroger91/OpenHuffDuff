@@ -63,7 +63,7 @@ async function cvLoad(rebuild) {
   if (d && !d.error) {
     title = `${(+d.freq).toFixed(1)} kHz ${(d.mode || '').toUpperCase()} · ${cvDay(d.start)}`;
     blocks.push(`<div class="cvNote">${d.people.length ? 'On the air:' : ''}</div>`);
-    blocks.push(`<ul class="cvPeople">${d.people.map(p => `<li><b style="color:${cvInk(p.id)}">${esc(p.name)}</b> <span class="dim">· ${p.lines} line${p.lines === 1 ? '' : 's'} · signal ${p.rssi} dBm${p.f0 ? ' · voice ~' + p.f0 + ' Hz' : ''}${p.call ? ` · named ${p.named_at ? 'at ' + cvFmt(p.named_at) + ' ' : ''}(${esc(p.named)}); earlier lines too` : ' · no callsign yet'}</span></li>`).join('')}</ul>`);
+    blocks.push(`<ul class="cvPeople">${d.people.map(p => `<li><b style="color:${cvInk(p.id)}">${esc(p.name)}</b> <span class="dim">· ${p.lines} line${p.lines === 1 ? '' : 's'} · ${p.rssi != null ? 'signal ' + p.rssi + ' dBm' : 'signal —'}${p.voice ? ' · voice recognised' : p.f0 ? ' · voice ~' + p.f0 + ' Hz' : ''}${p.call ? ` · named ${p.named_at ? 'at ' + cvFmt(p.named_at) + ' ' : ''}(${esc(p.named)}); earlier lines too` : ' · no callsign yet'}</span></li>`).join('')}</ul>`);
     if (!d.has_strength) blocks.push('<div class="cvNote">These lines were saved before signal strength was recorded, so speakers can\'t be told apart.</div>');
     blocks.push('<div class="cvNote">&nbsp;</div>');
     for (const l of d.lines) blocks.push(`<p class="cvLine" style="color:${cvInk(l.speaker)}"><span class="tm">${cvFmt(l.t)}</span><span class="who">${esc(l.who)}:</span>${esc(l.text)}${l.original && l.original !== l.text ? ` <span class="orig">(${esc(l.lang || '')}: ${esc(l.original)})</span>` : ''}</p>`);

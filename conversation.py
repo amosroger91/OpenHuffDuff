@@ -17,11 +17,14 @@ import os
 import re
 import time
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TDIR = os.path.join(HERE, 'data', 'transcripts')
 GAP_S = 20 * 60
 RSSI_TOL = 4.5          # dB: closer than this to a speaker's level is the same speaker...
 F0_TOL = 28.0           # Hz: ...unless the voice pitch clearly differs
+VOICE_MIN = 0.80        # voice fingerprints this alike (cosine) are the same person; different people score ~0.6-0.75
 CALL = r'[A-Z0-9]{1,3}[0-9][A-Z]{1,4}(?:/[A-Z0-9]+)?'
 
 
@@ -65,6 +68,13 @@ def sessions():
     return out
 
 
+def _unit(v):
+    if not v:
+        return None
+    a = np.asarray(v, np.float32); n = float(np.linalg.norm(a))
+    return a / n if n else None
+
+
 def _own_calls(text, calls):
     """The callsigns in a line that the speaker gives as their own."""
     if not calls:
@@ -103,27 +113,41 @@ def speakers(s):
     spk = []                                       # {rssi, f0, n, votes: {call: n}}
     called = []                                    # (speaker, callsign they called, when)
     for r in s['lines']:
-        rs, f0 = r.get('rssi'), r.get('f0')
-        if rs is None:
+        rs, f0, e = r.get('rssi'), r.get('f0'), _unit(r.get('emb'))
+        if rs is None and e is None:
             r['_spk'] = None
             continue
-        best, bd = None, 1e9
+        best, bs = None, -1e9
         for i, p in enumerate(spk):
-            d = abs(rs - p['rssi'])
-            if d > RSSI_TOL:
-                continue
-            if f0 and p['f0'] and abs(f0 - p['f0']) > F0_TOL:
-                continue
-            d += abs(f0 - p['f0']) / 10 if f0 and p['f0'] else 0
-            if d < bd:
-                best, bd = i, d
+            if e is not None and p['emb'] is not None:
+                # voice first: how alike the two voices are (0..1), less a little for a big jump in strength
+                sc = float(e @ p['emb'])
+                if rs is not None and p['rssi'] is not None:
+                    sc -= 0.015 * max(0.0, abs(rs - p['rssi']) - 6)
+                if sc < VOICE_MIN:
+                    continue
+            else:
+                # no voice fingerprint on one side: strength, then pitch
+                if rs is None or p['rssi'] is None:
+                    continue
+                d = abs(rs - p['rssi'])
+                if d > RSSI_TOL or (f0 and p['f0'] and abs(f0 - p['f0']) > F0_TOL):
+                    continue
+                sc = 0.5 - d / 20 - (abs(f0 - p['f0']) / 200 if f0 and p['f0'] else 0)
+            if sc > bs:
+                best, bs = i, sc
         if best is None:
-            spk.append(dict(rssi=rs, f0=f0, n=0, votes={}, sum_r=0.0, nf=0, sum_f=0.0))
+            spk.append(dict(rssi=None, f0=None, emb=None, n=0, votes={}, sum_r=0.0, nr=0, nf=0, sum_f=0.0, sum_e=None))
             best = len(spk) - 1
         p = spk[best]
-        p['n'] += 1; p['sum_r'] += rs; p['rssi'] = p['sum_r'] / p['n']
+        p['n'] += 1
+        if rs is not None:
+            p['nr'] += 1; p['sum_r'] += rs; p['rssi'] = p['sum_r'] / p['nr']
         if f0:
             p['nf'] += 1; p['sum_f'] += f0; p['f0'] = p['sum_f'] / p['nf']
+        if e is not None:
+            p['sum_e'] = e if p['sum_e'] is None else p['sum_e'] + e
+            p['emb'] = p['sum_e'] / np.linalg.norm(p['sum_e'])
         own = _own_calls(r['text'], r.get('calls') or [])
         for c in own:
             p['votes'][c] = p['votes'].get(c, 0) + 1
@@ -163,14 +187,14 @@ def speakers(s):
         if i not in names:
             n += 1
             names[i] = 'Person %d' % n
-    people = [dict(id=i, name=names[i], call=names[i] if i in how else None, rssi=round(spk[i]['rssi'], 1),
+    people = [dict(id=i, name=names[i], call=names[i] if i in how else None, rssi=round(spk[i]['rssi'], 1) if spk[i]['rssi'] is not None else None, voice=spk[i]['emb'] is not None,
                    f0=round(spk[i]['f0']) if spk[i]['f0'] else None, lines=spk[i]['n'],
                    named=how[i][0] if i in how else None, named_at=how[i][1] if i in how else None) for i in order]
     lines = []
     for r in s['lines']:
         i = r.pop('_spk', None)
         lines.append(dict(t=r['t'], utc=r.get('utc'), text=r['text'], original=r.get('original'), lang=r.get('lang_name') or r.get('lang'),
-                          calls=r.get('calls') or [], rssi=r.get('rssi'), f0=r.get('f0'),
+                          calls=r.get('calls') or [], rssi=r.get('rssi'), f0=r.get('f0'), voice=bool(r.get('emb')),
                           speaker=i, who=names.get(i, 'Unknown speaker')))
     return people, lines
 
@@ -190,4 +214,4 @@ def get(sid):
         return None
     people, lines = speakers(s)
     return dict(id=s['id'], freq=s['freq'], mode=s.get('mode'), rx=s['rx'], start=s['start'], end=s['end'],
-                people=people, lines=lines, has_strength=any(l['rssi'] is not None for l in lines))
+                people=people, lines=lines, has_strength=any(l['rssi'] is not None or l['voice'] for l in lines))

@@ -183,12 +183,13 @@ class _Whisper:
             lang = self._lang(mon, a)
             text = self._text(a, lang, 'transcribe')
             if text and gen == mon.gen:
+                emb = _voiceprint(a)
                 if lang != 'en':                 # not English: translate, keep the original too
                     mon.state['voice_status'] = 'translating from %s…' % LANGS.get(lang, lang)
                     en = self._text(a, lang, 'translate')
-                    mon.add_line('voice', en or text, x, lang=lang, lang_name=LANGS.get(lang, lang), original=text)
+                    mon.add_line('voice', en or text, x, lang=lang, lang_name=LANGS.get(lang, lang), original=text, emb=emb)
                 else:
-                    mon.add_line('voice', text, x, lang=lang)
+                    mon.add_line('voice', text, x, lang=lang, emb=emb)
             if gen == mon.gen and not mon.voice_seg:
                 mon.state['voice_partial'] = ''
             mon.state['voice_status'] = 'listening for speech'
@@ -276,6 +277,27 @@ class _Voice:
         self.mon.__dict__.setdefault('seg_feat', {})[self.t0] = dict(rssi=self.mon.rssi_between(self.t0, t1), f0=_pitch(seg, self.fs))
         if not whisper_engine().submit(self.mon, self.mon.gen, self._a16(seg), self.t0):
             self.mon.state['voice_status'] = 'busy: skipped a stretch of audio'
+
+
+_venc = globals().get('_venc')                # speaker-recognition model, loaded once (kept across hot reloads)
+
+
+def _voiceprint(a16):
+    """A 256-number voice fingerprint of 16 kHz speech (Resemblyzer, local): the same voice gives
+    fingerprints pointing the same way. None if the model isn't installed."""
+    global _venc
+    try:
+        if _venc is False:
+            return None
+        if _venc is None:
+            from resemblyzer import VoiceEncoder
+            _venc = VoiceEncoder('cpu', verbose=False)
+        if len(a16) < 16000 * 0.8:
+            return None
+        return [round(float(v), 3) for v in _venc.embed_utterance(np.asarray(a16, np.float32))]
+    except Exception:
+        _venc = False if _venc is None else _venc
+        return None
 
 
 def _pitch(seg, fs):
@@ -592,6 +614,7 @@ class Monitor:
         self.state['cw_partial'] = text[-120:]
 
     def add_line(self, kind, text, t0, **kw):
+        emb = kw.pop('emb', None)
         calls = []
         if kind in ('cw', 'rtty', 'ft8', 'ft4', 'wspr', 'psk31'):
             calls = callsigns.from_morse(text)
@@ -611,7 +634,7 @@ class Monitor:
         rx = getattr(self, 'rx', None)
         tap = sys.modules.get('audiotap')
         host = getattr(tap.find(self.sid), 'host', None) if tap else None
-        identify.log_line(dict(line, rx=host or rx))                               # channel transcript on disk
+        identify.log_line(dict(line, rx=host or rx, emb=emb))                               # channel transcript on disk
         for c in calls:                                                            # e-logbook
             logbook.observe(c, self.freq, self.mode, kind, text, host=host)
         for c in calls:

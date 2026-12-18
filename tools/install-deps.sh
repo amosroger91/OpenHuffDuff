@@ -19,6 +19,8 @@ if command -v ffmpeg >/dev/null 2>&1; then echo "  FFmpeg: already installed"; e
 if [ -z "$NOSPEECH" ]; then
   if "$PY" -c "import whisper" 2>/dev/null; then echo "  speech to text: already installed"
   else echo "  installing speech to text (large download)..."; "$PY" -m pip install -r requirements-speech.txt; fi
+  if "$PY" -c "import resemblyzer" 2>/dev/null; then echo "  speaker recognition: already installed"
+  else echo "  installing speaker recognition (Resemblyzer)..."; "$PY" -m pip install webrtcvad-wheels librosa && "$PY" -m pip install --no-deps resemblyzer; fi
 fi
 [ -z "$NOAI" ] && OHD_YES=1 sh tools/install-ai.sh
 echo "Done. Run tools/install-deps.sh again any time to add what failed."

@@ -22,6 +22,7 @@ packages on first run, then start the server and open the page.
 |---|---|---|---|
 | **What is it?** (AI verdict) | [Ollama](https://ollama.com) + a small model | `tools\install-ai.ps1` (Windows) / `tools/install-ai.sh` (macOS/Linux) | Ollama ~1 GB, model 1.5–3.5 GB |
 | Speech-to-text and translation | Whisper (openai-whisper, faster-whisper) | `pip install -r requirements-speech.txt` | ~2–4 GB with PyTorch |
+| Telling speakers apart in the Transcript book | [Resemblyzer](https://github.com/resemble-ai/Resemblyzer) (Apache-2.0; model included, runs on the CPU, ~20 ms a line) | `pip install webrtcvad-wheels librosa` then `pip install --no-deps resemblyzer` | ~20 MB |
 | Fast speech on NVIDIA cards | CUDA 12 cuBLAS (`nvidia-cublas-cu12`, in the same file) | as above | ~500 MB |
 | MP3 recording | [ffmpeg](https://ffmpeg.org/download.html) on the PATH | Windows: `winget install Gyan.FFmpeg`; macOS: `brew install ffmpeg`; Linux: your package manager | ~100 MB |
 | FT8, FT4 and WSPR decoding | [WSJT-X](https://wsjt.sourceforge.io/) (its `jt9` and `wsprd` programs) | Windows: `winget install JoeTaylor.WSJT-X`; macOS: `brew install --cask wsjtx`; Linux: `apt install wsjtx` | ~100 MB |

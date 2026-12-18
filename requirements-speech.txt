@@ -4,3 +4,8 @@ openai-whisper
 # faster-whisper: the same model about 2x quicker. Its GPU build needs CUDA 12 cuBLAS.
 faster-whisper
 nvidia-cublas-cu12; platform_system != "Darwin"
+# Speaker recognition for the Transcript book (Resemblyzer, Apache-2.0; its small model ships in the package).
+# Resemblyzer itself is installed with --no-deps by tools/install-deps, because its webrtcvad needs a compiler;
+# webrtcvad-wheels is the same module, prebuilt.
+webrtcvad-wheels
+librosa

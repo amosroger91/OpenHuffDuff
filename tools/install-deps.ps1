@@ -46,6 +46,13 @@ if (-not $NoSpeech) {
     Write-Host "  installing speech to text (Whisper; a large download, a few minutes)..."
     & $py -m pip install -r (Join-Path $root 'requirements-speech.txt')
   }
+  & $py -c "import resemblyzer" 2>$null
+  if ($LASTEXITCODE -eq 0) { Write-Host "  speaker recognition: already installed" }
+  else {
+    Write-Host "  installing speaker recognition (Resemblyzer)..."
+    & $py -m pip install webrtcvad-wheels librosa
+    & $py -m pip install --no-deps resemblyzer
+  }
 }
 
 # Local AI
