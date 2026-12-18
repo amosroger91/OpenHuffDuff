@@ -86,6 +86,8 @@ async function resumeTry(last, attempt) {
 async function startNearest() {
   if (!st.rx && await resumeLast(lastTuned())) return;
   if (!$('#autoNearest').checked || st.rx) { $('#bootMsg').textContent = 'Pick a receiver on the map.'; bootDone(1200); return; }
+  await stationP;
+  if (myStation.lat != null) { placeYou(); return pickNearest({lat: myStation.lat, lon: myStation.lon}, ''); }
   autoMsg('Finding your location…');
   // an unanswered permission prompt never calls back (the browser's timeout only starts once allowed),
   // so give up after 6 s and use the time zone; a later "Allow" is still used if no receiver is playing yet
@@ -104,7 +106,18 @@ async function startNearest() {
     me = r; how = ` (approximate: your browser didn't share a location, so this is from your time zone, ${tz})`;
   }
   if (youMarker) youMarker.remove();
-  youMarker = L.circleMarker([me.lat, me.lon], {radius: 6, color: '#fff', weight: 2, fillColor: '#3b9eff', fillOpacity: 1}).bindTooltip(how ? 'You (approximate, from time zone)' : 'You').addTo(map);
+  youMarker = L.circleMarker([me.lat, me.lon], {radius: 6, color: '#fff', weight: 2, fillColor: '#3b9eff', fillOpacity: 1}).bindTooltip(how ? 'You (approximate, from time zone; set your location under ⚙ My station)' : 'You').addTo(map);
+  return pickNearest(me, how);
+}
+// the "you" marker at your station's set location
+function placeYou() {
+  if (youMarker) youMarker.remove();
+  youMarker = null;
+  if (myStation.lat == null) return;
+  youMarker = L.circleMarker([myStation.lat, myStation.lon], {radius: 6, color: '#fff', weight: 2, fillColor: '#3b9eff', fillOpacity: 1})
+    .bindTooltip(`${myStation.call ? '<b>' + esc(myStation.call) + '</b> · ' : 'You · '}${esc(myStation.grid || '')}`).addTo(map);
+}
+async function pickNearest(me, how) {
   drawSites();
   map.setView([me.lat, me.lon], 5);
   for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading

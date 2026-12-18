@@ -293,7 +293,7 @@ function qsl(e) {
   c.innerHTML = `<div class="qslCorner">SWL REPORT</div>
     <div class="qslCall">${esc(e.call)}</div>
     <div class="qslWhere">${esc(where || 'Location unknown')}${e.grid ? ` · Grid ${esc(e.grid)}` : ''}</div>
-    <div class="qslTo">Radio <b>OPENHUFFDUFF</b> confirms reception of your signal</div>
+    <div class="qslTo">${myStation.call ? `<b>${esc(myStation.call)}</b>${myStation.grid ? ' · ' + esc(myStation.grid) : ''}` : 'Radio <b>OPENHUFFDUFF</b>'} confirms reception of your signal</div>
     <table class="qslGrid"><tr><th>DATE</th><th>UTC</th><th>MHz</th><th>MODE</th><th>RST</th></tr>
       <tr><td>${day}</td><td>${hm}</td><td>${(e.freq / 1000).toFixed(3)}</td><td>${esc((e.op_mode || (e.mode || '').toUpperCase()).replace(' (digital)', '').replace(/^SSB voice \((\w+)\)$/, 'SSB'))}</td><td>${e.kind === 'cw' ? '5x9' : '5x'}</td></tr></table>
     <div class="qslVia">Heard via ${esc(rxShort(e))}${e.band ? ` · ${esc(e.band)}` : ''}</div>

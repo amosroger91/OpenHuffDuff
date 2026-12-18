@@ -12,12 +12,13 @@ import time
 
 import identify
 import conversation
+import station
 import geolayers
 import logbook
 import monitor
 
 # modules added after the server started aren't in its hot-reload list: reload them here when they change
-EXTRA_HOT = ('logbook', 'geolayers', 'conversation')
+EXTRA_HOT = ('logbook', 'geolayers', 'conversation', 'station')
 
 
 def _watch():
@@ -75,6 +76,8 @@ def handle(h, method, path, q, body):
         if path == '/api/transcript':
             return _send(h, {'lines': identify.transcript(float(q['f']), tol=float(q.get('tol', 2.5)),
                                                          since_s=float(q.get('since', 86400)), limit=500)})
+        if path == '/api/station':
+            return _send(h, station.get())
         if path == '/api/conversations':
             return _send(h, {'sessions': conversation.listing()})
         if path == '/api/conversation':
@@ -114,6 +117,11 @@ def handle(h, method, path, q, body):
         if path == '/api/logbook/remove':
             e = logbook.remove(body.get('id'))
             return _send(h, {'removed': e} if e else {'error': 'no such entry'}, 200 if e else 404)
+        if path == '/api/station':
+            try:
+                return _send(h, station.save(body))
+            except (ValueError, TypeError) as e:
+                return _send(h, {'error': str(e)}, 400)
         if path == '/api/conversation/reset':
             if body.get('confirm') != 'erase':
                 return _send(h, {'error': 'confirm with {"confirm": "erase"}'}, 400)

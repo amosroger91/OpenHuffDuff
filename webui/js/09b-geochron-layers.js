@@ -246,7 +246,8 @@
     const s = sunTimes(lat, lon), el = sunElev(lat, lon, sunPos()), sol = new Date(Date.now() + lon / 15 * 3600000).toISOString().slice(11, 16);
     let from = '';
     const ref = st.rx ? [st.rx.lat, st.rx.lon] : null;
-    if (ref) { const [brg, km] = bearing(ref, [lat, lon]); from = `<br>From ${esc((st.rx.name || st.rx.host).split(',')[0])}: <b>${Math.round(km).toLocaleString()} km</b> at <b>${Math.round(brg)}°</b> (long path ${Math.round((brg + 180) % 360)}°)`; }
+    if (myStation.lat != null) { const [brg, km] = bearing([myStation.lat, myStation.lon], [lat, lon]); from += `<br>From you${myStation.call ? ' (' + esc(myStation.call) + ')' : ''}: <b>${Math.round(km).toLocaleString()} km</b> at <b>${Math.round(brg)}°</b> (long path ${Math.round((brg + 180) % 360)}°)`; }
+    if (ref) { const [brg, km] = bearing(ref, [lat, lon]); from += `<br>From ${esc((st.rx.name || st.rx.host).split(',')[0])}: <b>${Math.round(km).toLocaleString()} km</b> at <b>${Math.round(brg)}°</b> (long path ${Math.round((brg + 180) % 360)}°)`; }
     L.popup().setLatLng(e.latlng).setContent(
       `<b>${lat.toFixed(3)}°, ${lon.toFixed(3)}°</b> · grid <b>${locator(lat, lon)}</b><br>` +
       `CQ zone <b>${zoneAt('cq', lat, lon) ?? '?'}</b> · ITU zone <b>${zoneAt('itu', lat, lon) ?? '?'}</b><br>` +

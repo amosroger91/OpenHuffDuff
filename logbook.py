@@ -310,10 +310,19 @@ def to_adif(q=''):
         return '<%s:%d>%s ' % (tag, len(v.encode('utf-8')), v)
     out = ['OpenHuffDuff e-logbook: stations heard (SWL log, not contacts).\n',
            f('ADIF_VER', '3.1.4'), f('PROGRAMID', 'OpenHuffDuff'), f('CREATED_TIMESTAMP', _utc(time.time(), '%Y%m%d %H%M%S')), '<EOH>\n']
+    try:
+        import station
+        me = station.get()
+    except Exception:
+        me = {}
     for e in sorted(entries(q, 100000), key=lambda e: e['first']):
         mode, sub = _adif_mode(e)
         r = [f('CALL', e['call']), f('QSO_DATE', _utc(e['first'], '%Y%m%d')), f('TIME_ON', _utc(e['first'], '%H%M%S')),
              f('TIME_OFF', _utc(e['last'], '%H%M%S')), f('FREQ', '%.6f' % (e['freq'] / 1000)), f('MODE', mode), f('SWL', 'Y')]
+        if me.get('call'):
+            r += [f('STATION_CALLSIGN', me['call']), f('OPERATOR', me['call'])]
+        if me.get('grid'):
+            r.append(f('MY_GRIDSQUARE', me['grid']))
         if sub:
             r.append(f('SUBMODE', sub))
         if e.get('band') and e['band'].endswith('m') and e['band'] in ('160m', '80m', '60m', '40m', '30m', '20m', '17m', '15m', '12m', '10m'):

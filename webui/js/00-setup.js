@@ -22,6 +22,9 @@ const BANDS = [
     ['CHU 14.67', 14670, 14670, 'am'], ['RAF Volmet', 5450, 5450, 'usb'], ['Shannon Volmet', 5505, 5505, 'usb']]]];
 
 const st = {freq: 10000, mode: 'am', step: 5, rx: null, muted: false};
+// your station (callsign, location), set under ⚙ My station; kept on this computer only
+let myStation = {};
+const stationP = fetch('/api/station').then(r => r.json()).then(d => { myStation = d || {}; }).catch(() => {});
 let RX = [], byKey = new Map(), markers = new Map();
 const selected = new Map();
 let resultLayer = null;

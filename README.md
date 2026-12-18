@@ -138,6 +138,8 @@ You need Python 3.10 or newer.
 sets up a private Python environment (`.venv`) and installs what's needed; every run starts the server and
 opens the page. `tools/make-shortcut.ps1` puts a desktop shortcut with the Tesla icon on Windows.
 
+**Your station:** the **⚙** button on the map (under the zoom buttons) sets your callsign and location: a grid square (EN52, EN52wd), latitude/longitude, your browser's location, or a click on the map. It's kept only on your computer (`data/station.json`). With it set, the page starts on the receiver nearest *you* without asking the browser for a location, the blue "you" dot shows your call and grid, right-clicking the map gives distance and heading from you, QSL cards are signed with your call, and the ADIF export carries `STATION_CALLSIGN`, `OPERATOR` and `MY_GRIDSQUARE`.
+
 **Always on (Windows):** `powershell -File tools\keep-running.ps1` runs the server with a watchdog that starts it again within a few seconds if it ever stops; output goes to `data\server.log`, and `tools\stop-server.ps1` stops both. Run it hidden or from Task Scheduler at log-on to keep the server up without a window.
 
 **By hand:**

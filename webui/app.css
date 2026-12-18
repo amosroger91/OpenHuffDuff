@@ -652,3 +652,27 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 #cvConfirm.on{display:block}
 #cvConfirm .ink{margin-left:8px}
 .book #cvConfirm .ink.warn{color:#fff;background:#a3262d;border-color:#a3262d}
+
+/* ⚙ My station */
+#stationBtn{position:absolute;left:10px;top:120px;z-index:1000;width:34px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;
+  background:#151c22e6;border:1px solid #33404b;border-radius:7px;color:#c9d3db;font:16px/1 Arial,sans-serif;cursor:pointer}
+#stationBtn:hover{border-color:#6b8aa5;color:#fff}
+#stationBtn.set{color:#7fd1ff}
+#msCard{position:fixed;left:54px;top:80px;z-index:3000;width:280px;display:none;flex-direction:column;gap:7px;padding:12px 14px 12px;
+  background:linear-gradient(#1b2229,#12171c);border:1px solid #3a4652;border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.6);color:#d6dee6;font:13px system-ui,sans-serif}
+#msCard.on{display:flex}
+#msCard.picking{opacity:.35;pointer-events:none}
+#msCard .msHead{display:flex;justify-content:space-between;align-items:center;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#ffcf8a}
+#msCard .msX{background:none;border:none;color:#8a98a6;cursor:pointer;font-size:14px}
+#msCard label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:#9fb0bf}
+#msCard input{background:#0a0e12;border:1px solid #33404b;border-radius:5px;color:#e8f0f6;padding:5px 7px;font:14px ui-monospace,Consolas,monospace;text-transform:none}
+#msCall{text-transform:uppercase!important}
+#msCard .msLL{display:flex;gap:6px}#msCard .msLL input{flex:1;min-width:0}
+#msCard .msOr{font-size:11px;color:#7d8c99;margin-top:-2px}
+#msCard .msRow{display:flex;gap:6px}
+#msCard .msB{flex:1;padding:5px 6px;font:12px system-ui,sans-serif;color:#d6dee6;background:linear-gradient(#2a323a,#1a2026);border:1px solid #3a4652;border-radius:5px;cursor:pointer}
+#msCard .msB:hover{border-color:#6b8aa5}
+#msCard .msB.pri{color:#fff;background:linear-gradient(#2f6ea3,#1f4f78);border-color:#3d84c0}
+#msErr{min-height:0;font-size:12px;color:#ffb27a}#msErr:empty{display:none}
+#msCard .msNote{font-size:11px;color:#7d8c99;line-height:1.35}
+#msCard .dim{color:#6f7d89}
