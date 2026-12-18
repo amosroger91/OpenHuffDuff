@@ -26,7 +26,6 @@ aside header{position:relative}
 #boot .bootModel{margin-top:.55em;font-weight:600;font-size:clamp(18px,2.6vw,34px);letter-spacing:.06em}
 #boot .bootVer{position:absolute;right:3.2vw;bottom:3vh;font-size:clamp(11px,1.2vw,16px);opacity:.9}
 #boot .bootLoad{font-size:clamp(16px,2vw,26px);line-height:1.35;display:none}
-#boot .bootLoad div + div{padding-left:2.2em}
 #boot.logo .bootLogo{animation:bootLogo 1.6s ease-out both}
 @keyframes bootLogo{0%{opacity:0}30%{opacity:1}}
 #boot.load .bootLogo,#boot.load .bootVer{display:none}
@@ -597,3 +596,24 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 #panel #tsLive.on::before{background:#ff4d4d;box-shadow:0 0 6px #ff4d4d}
 #panel #scanBtn.on::before{background:#5dff9d;box-shadow:0 0 6px #5dff9d}
 #panel #bmBtn{min-width:34px}
+
+/* the open layers menu sits above the receiver legend (bottom right) instead of under it */
+.leaflet-top.leaflet-right:has(.leaflet-control-layers-expanded){z-index:1002}
+.leaflet-control-layers-expanded .leaflet-control-layers-list{max-height:calc(100vh - 140px)}
+/* "what is this?" marks in the layers menu */
+.leaflet-control-layers label{display:flex;align-items:center}
+.leaflet-control-layers label > span{flex:1}
+.lyrQ{flex:none;width:15px;height:15px;margin-left:8px;border-radius:50%;border:1px solid #6b8aa5;color:#9fc3e0;font:700 10px/13px Arial,sans-serif;
+  text-align:center;font-style:normal;cursor:help;opacity:.7}
+.lyrQ:hover{opacity:1;background:#2b4a63;color:#fff}
+#lyrInfo{position:fixed;z-index:4500;display:none;width:300px;padding:10px 12px;background:#151c22f7;border:1px solid #3b4a57;border-radius:8px;
+  box-shadow:0 10px 24px rgba(0,0,0,.5);color:#c9d3db;font:12.5px/1.45 system-ui,'Segoe UI',sans-serif}
+#lyrInfo.on{display:block}
+#lyrInfo b{color:#fff;font-size:13px}
+#lyrInfo p{margin:5px 0 7px}
+#lyrInfo a{display:block;color:#7fd1ff;margin-top:3px}
+
+/* start-up logo: the portrait in its own colours beside the name */
+#boot .bootLogo{flex-direction:row;gap:clamp(16px,2.4vw,34px)}
+#boot .bootLogo img{width:clamp(84px,11vw,150px);height:auto;border-radius:50%;background:#fff}
+#boot .bootText{display:flex;flex-direction:column;align-items:center}

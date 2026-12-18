@@ -11,9 +11,9 @@
     const t = document.createElement('canvas'), sz = this.getTileSize(); t.width = sz.x; t.height = sz.y;
     const g = t.getContext('2d'), z = c.z;
     const nw = map.unproject([c.x * sz.x, c.y * sz.y], z), se = map.unproject([(c.x + 1) * sz.x, (c.y + 1) * sz.y], z);
-    const levels = [[20, 10, 'rgba(255,209,102,.75)', 1.4, 0]];
-    if (z >= 4) levels.push([2, 1, 'rgba(255,209,102,.38)', 1, 1]);
-    if (z >= 8) levels.push([2 / 24, 1 / 24, 'rgba(255,209,102,.22)', 1, 2]);
+    const levels = [[20, 10, 'rgba(255,214,140,.32)', 1, 0]];
+    if (z >= 4) levels.push([2, 1, 'rgba(255,214,140,.13)', 1, 1]);
+    if (z >= 8) levels.push([2 / 24, 1 / 24, 'rgba(255,214,140,.08)', 1, 2]);
     const px = (lat, lon) => { const p = map.project([lat, lon], z); return [p.x - c.x * sz.x, p.y - c.y * sz.y]; };
     for (const [dl, dt, col, w] of levels) {
       g.strokeStyle = col; g.lineWidth = w; g.beginPath();
@@ -23,8 +23,8 @@
     }
     // labels at the finest level drawn, if the cells are big enough to hold one
     const [dl, dt] = levels[levels.length - 1], [x0] = px(0, 0), [x1] = px(0, dl);
-    if (Math.abs(x1 - x0) > 34) {
-      g.font = `${z >= 8 ? 10 : 11}px ui-monospace,Consolas,monospace`; g.fillStyle = 'rgba(255,220,140,.9)'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (Math.abs(x1 - x0) > 60) {
+      g.font = `${z >= 8 ? 9 : 10}px ui-monospace,Consolas,monospace`; g.fillStyle = 'rgba(255,224,170,.42)'; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (let lon = Math.floor(nw.lng / dl) * dl; lon < se.lng; lon += dl)
         for (let lat = Math.floor(se.lat / dt) * dt; lat < nw.lat; lat += dt) {
           const [x, y] = px(lat + dt / 2, lon + dl / 2);

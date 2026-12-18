@@ -128,7 +128,7 @@ station, and status lights report what's really happening (receivers online, spa
 chosen, the tuned frequency, the audio buffer). It switches off when audio is playing, and a reload comes
 back to the receiver and frequency you left.
 
-![Loading screen: the radio powering on, a black screen with the OpenHuffDuff name and model](docs/loading.jpg)
+![Loading screen: the radio powering on, the Tesla portrait beside the OpenHuffDuff name and model on black](docs/loading.jpg)
 
 ## Install and run
 
@@ -310,6 +310,8 @@ The layers button (top right of the map) has optional overlays; your choice is r
 - **🌧 Rain radar (RainViewer):** the latest radar picture; heavy cells usually mean thunderstorm static.
 - **🕓 World clocks:** UTC, local time and seven cities in the bottom-left corner.
 
+Each layer in the menu has a **?** mark: hover or click it for what the layer shows, why it matters on the air, and a link to its data source.
+
 **Right-click anywhere on the map** for that spot's grid square, CQ and ITU zone, whether the sun is up,
 sunrise and sunset (UTC), local solar time, and the distance and short/long-path headings from the receiver
 you're on.
@@ -440,7 +442,7 @@ Without Ollama you still get all of that with a rule-based verdict. A typical an
 6 GB graphics card. **↻ Again** looks again with everything heard since.
 
 ### Side panel and start-up
-- Start-up looks like a transceiver powering on: a black screen with the OpenHuffDuff name, model and version, then a plain "Loading NN%" that follows the real start-up (receiver list, receiver chosen, connected, audio buffered), then it cuts straight to the radio once audio streams.
+- Start-up looks like a transceiver powering on: a black screen with the Tesla portrait beside the OpenHuffDuff name, model and version, then a plain "Loading NN%" that follows the real start-up (receiver list, receiver chosen, connected, audio buffered), then it cuts straight to the radio once audio streams.
 - Map overlays (MUF contours, aurora, transmitter lines, spots) repeat on every copy of the world when you zoom out
   (or with the reason, if no receiver can be reached).
 - The side panel is hidden until you press ◎ Locate (which also clears it of the previous run). ☰ Panel
