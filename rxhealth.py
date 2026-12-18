@@ -1,13 +1,12 @@
 """Which receivers actually work, from what happened when we used them.
 
 Every listen attempt, Locate test-listen and Locate recording is recorded per receiver (host:port), kept
-in data/rx_health.json. A receiver that failed twice in a row recently is "bad" for a while (longer the
+in the local database (db.py). A receiver that failed twice in a row recently is "bad" for a while (longer the
 more it keeps failing); auto-start, failover and Locate skip bad receivers and prefer ones that have
 worked. "All channels in use" counts only briefly, since that clears up on its own.
 """
 import json, os, threading, time
 
-PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'rx_health.json')
 _lock = globals().get('_lock') or threading.Lock()
 _db = globals().get('_db')
 _dirty = globals().get('_dirty', False)
@@ -17,9 +16,9 @@ def _load():
     global _db
     if _db is None:
         try:
-            with open(PATH, encoding='utf-8') as f:
-                _db = json.load(f)
-        except (OSError, ValueError):
+            import db
+            _db = db.kv_get('rx_health', {}) or {}
+        except Exception:
             _db = {}
     return _db
 
@@ -87,13 +86,11 @@ def _saver():
         if not _dirty:
             continue
         with _lock:
-            data, _dirty = json.dumps(_load()), False
+            data, _dirty = json.loads(json.dumps(_load())), False
         try:
-            os.makedirs(os.path.dirname(PATH), exist_ok=True)
-            with open(PATH + '.tmp', 'w', encoding='utf-8') as f:
-                f.write(data)
-            os.replace(PATH + '.tmp', PATH)
-        except OSError:
+            import db
+            db.kv_set('rx_health', data)
+        except Exception:
             pass
 
 

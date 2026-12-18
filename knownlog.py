@@ -2,7 +2,7 @@
 figures firm up from real use instead of a handful of test runs.
 
 A run is logged when the schedule check says "match" with an exact (not country-average) site: the error
-is then the distance from the fix to that site. data/known_log.jsonl, one JSON line per run.
+is then the distance from the fix to that site. Kept in the local database (db.py), collection 'known'.
 
 For time-station runs the log also keeps each receiver's tick arrival less the predicted path delay to the
 known site: the receiver's fixed extra delay. Once three or more such runs exist, the solver's absolute-
@@ -14,16 +14,12 @@ range term uses their median instead of the two-run figure it started with (extr
 import glob, json, os, sys, threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(HERE, 'data', 'known_log.jsonl')
 _lock = globals().get('_lock') or threading.Lock()
 
 
 def _all():
-    try:
-        with open(PATH, encoding='utf-8') as f:
-            return [json.loads(l) for l in f if l.strip()]
-    except OSError:
-        return []
+    import db
+    return db.docs('known')
 
 
 def record(run_dir, result, run, check):
@@ -54,9 +50,8 @@ def record(run_dir, result, run, check):
                                     for m in ('ground', 'sky')}
             if ticks:
                 e['tick_extra_ms'] = ticks
-            os.makedirs(os.path.dirname(PATH), exist_ok=True)
-            with open(PATH, 'a', encoding='utf-8') as f:
-                f.write(json.dumps(e) + '\n')
+            import db
+            db.doc_put('known', name, e, t=time.time())
             return e
     except Exception as ex:                      # logging must never break showing a result
         print('known-site log: %s' % ex, flush=True)

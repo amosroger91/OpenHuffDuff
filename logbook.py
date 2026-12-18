@@ -2,7 +2,7 @@
 
 One entry per station heard on one channel through one receiver: hearing the same callsign again on the
 same frequency (within 1 kHz) through the same receiver within 10 minutes adds to that entry (count, last
-heard) instead of starting a new one. Kept in data/logbook.json; exports to CSV and ADIF (an SWL log:
+heard) instead of starting a new one. Kept in the local database (db.py); exports to CSV and ADIF (an SWL log:
 these are stations heard, not contacts made).
 """
 import csv
@@ -16,7 +16,6 @@ import time
 import callsigns
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(HERE, 'data', 'logbook.json')
 MERGE_S, MERGE_KHZ = 600, 1.0
 
 _lock = globals().get('_lock') or threading.Lock()
@@ -27,11 +26,10 @@ _dirty = globals().get('_dirty', [False])
 def _load():
     global _entries
     if _entries is None:
-        try:
-            with open(PATH, encoding='utf-8') as f:
-                _entries = json.load(f)
-        except (OSError, ValueError):
-            _entries = []
+        import db
+        _entries = db.docs('log')
+        if not _entries and not db.kv_get('log_started'):
+            db.kv_set('log_started', True)
             threading.Thread(target=_backfill, daemon=True).start()
     return _entries
 
@@ -40,20 +38,8 @@ def _backfill():
     """First run: start the log from the channel transcripts already on disk."""
     import glob
     time.sleep(1)
-    rows = []
-    for fn in glob.glob(os.path.join(HERE, 'data', 'transcripts', '*.jsonl')):
-        try:
-            with open(fn, encoding='utf-8') as f:
-                for ln in f:
-                    try:
-                        r = json.loads(ln)
-                    except ValueError:
-                        continue
-                    if r.get('calls'):
-                        rows.append(r)
-        except OSError:
-            pass
-    rows.sort(key=lambda r: r.get('t', 0))
+    import db
+    rows = [r for r in db.lines_all() if r.get('calls')]
     for r in rows:
         rx = r.get('rx')
         host = rx if isinstance(rx, str) else None
@@ -73,13 +59,10 @@ def _save_soon():
             _dirty[0] = False
             data = list(_entries)
         try:
-            os.makedirs(os.path.dirname(PATH), exist_ok=True)
-            tmp = PATH + '.tmp'
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False)
-            os.replace(tmp, PATH)
-        except OSError:
-            pass
+            import db
+            db.docs_replace('log', data, lambda e: e.get('id'), lambda e: e.get('first') or 0)
+        except Exception as ex:
+            print('logbook save: %s' % ex, flush=True)
     threading.Thread(target=later, daemon=True).start()
 
 
@@ -183,19 +166,17 @@ def remove(eid):
 
 
 def reset():
-    """Empty the log. The old log is kept as data/logbook-backup-<UTC time>.json first, so it can be
-    put back by hand. Returns (number of entries removed, backup file name or None)."""
+    """Empty the log. The old entries are kept in the database's archive table first, so they can be put
+    back. Returns (number of entries removed, archive name or None)."""
+    import db
     with _lock:
         L = _load()
         n, name = len(L), None
         if n:
-            name = 'logbook-backup-%s.json' % time.strftime('%Y%m%d-%H%M%S', time.gmtime())
-            with open(os.path.join(os.path.dirname(PATH), name), 'w', encoding='utf-8') as f:
-                json.dump(L, f, ensure_ascii=False)
+            name = 'logbook-%s' % time.strftime('%Y%m%d-%H%M%S', time.gmtime())
+            db.archive(name, list(L))
         L.clear()
-        os.makedirs(os.path.dirname(PATH), exist_ok=True)
-        with open(PATH, 'w', encoding='utf-8') as f:    # an empty file, so the log isn't rebuilt from transcripts
-            json.dump([], f)
+        db.docs_replace('log', [], lambda e: e.get('id'), lambda e: 0)
     return n, name
 
 

@@ -47,7 +47,9 @@ class KnownSites(unittest.TestCase):
     def test_saved_runs(self):
         import shutil
         errs = {}
-        for line in open(os.path.join(ROOT, 'data', 'known_log.jsonl'), encoding='utf-8'):
+        import sqlite3                      # the real accuracy record, read-only
+        con = sqlite3.connect('file:%s?mode=ro' % os.path.join(ROOT, 'data', 'openhuffduff.db').replace('\\', '/'), uri=True)
+        for (line,) in con.execute("SELECT data FROM docs WHERE coll='known'"):
             e = json.loads(line)
             d = os.path.join(ROOT, 'runs', e['run'])
             if not os.path.isdir(d):

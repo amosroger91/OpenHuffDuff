@@ -1,4 +1,4 @@
-"""Your own station: callsign and location, set in the page (⚙ My station). Kept only in data/station.json on
+"""Your own station: callsign and location, set in the page (⚙ My station). Kept only in the local database (db.py) on
 this computer; never sent to any outside service. Used for the "you" marker and nearest receiver at start-up,
 distances on the map, the QSL cards, and the ADIF export (STATION_CALLSIGN / MY_GRIDSQUARE)."""
 import json
@@ -7,7 +7,6 @@ import re
 import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(HERE, 'data', 'station.json')
 _lock = threading.Lock()
 CALL_RE = re.compile(r'^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,4}[A-Z](?:/[A-Z0-9]{1,4})?$|^[A-Z0-9]+/[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,4}[A-Z]$')
 
@@ -38,11 +37,8 @@ def latlon_to_grid(lat, lon):
 
 
 def get():
-    try:
-        with open(PATH, encoding='utf-8') as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    import db
+    return db.kv_get('station', {}) or {}
 
 
 def save(d):
@@ -68,8 +64,6 @@ def save(d):
         if not ll:
             raise ValueError('A grid square looks like EN52 or EN52wd.')
         out.update(lat=ll[0], lon=ll[1], grid=grid[:4].upper() + grid[4:].lower())
-    with _lock:
-        os.makedirs(os.path.dirname(PATH), exist_ok=True)
-        with open(PATH, 'w', encoding='utf-8') as f:
-            json.dump(out, f, indent=1)
+    import db
+    db.kv_set('station', out)
     return out

@@ -6,7 +6,7 @@ of the signal on the waterfall, any Locate result), looks the likely station up 
 the DuckDuckGo Instant Answer API, both official free APIs), and asks a small local model, run by Ollama,
 for a verdict. Without Ollama it still returns all the evidence with a rule-based verdict.
 
-Also keeps the decoded text of every channel you tune to in data/transcripts/<kHz>kHz.jsonl.
+Also keeps the decoded text of every channel you tune to in the local database (db.py).
 
 Settings (environment variables):
   OHD_OLLAMA     Ollama address, default http://127.0.0.1:11434
@@ -23,7 +23,6 @@ import urllib.request
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TDIR = os.path.join(HERE, 'data', 'transcripts')
 IDIR = os.path.join(HERE, 'data', 'identify')
 RUNS = os.path.join(HERE, 'runs')
 OLLAMA = os.environ.get('OHD_OLLAMA', 'http://127.0.0.1:11434').rstrip('/')
@@ -39,10 +38,6 @@ _wcache = globals().get('_wcache', {})
 
 
 # ----------------------------------------------------------------------------- transcripts on disk
-def _tfile(khz):
-    return os.path.join(TDIR, '%dkHz.jsonl' % round(khz))
-
-
 def log_line(d):
     """Append one decoded line (dict with t, freq, mode, kind, text, ...) to its channel's file."""
     if d.get('kind') == 'tune' or not d.get('text') or not d.get('freq') or os.environ.get('OHD_NO_LOG'):
@@ -51,30 +46,16 @@ def log_line(d):
                                  'snr', 'hz', 'tone', 'wpm', 'rx', 'rssi', 'f0', 'emb') if d.get(k) not in (None, '', [])}
     rec['utc'] = time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(d.get('t') or time.time()))
     try:
-        os.makedirs(TDIR, exist_ok=True)
-        with _tlock, open(_tfile(d['freq']), 'a', encoding='utf-8') as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
-    except OSError:
-        pass
+        import db
+        db.line_add(rec)
+    except Exception as ex:
+        print('transcript save: %s' % ex, flush=True)
 
 
 def transcript(khz, tol=2.5, since_s=6 * 3600, limit=60):
     """Decoded lines kept for this channel (within tol kHz), newest last."""
-    out = []
-    for k in range(round(khz - tol), round(khz + tol) + 1):
-        try:
-            with open(_tfile(k), encoding='utf-8') as f:
-                for ln in f:
-                    try:
-                        r = json.loads(ln)
-                    except ValueError:
-                        continue
-                    if abs(r.get('freq', 0) - khz) <= tol and time.time() - r.get('t', 0) <= since_s:
-                        out.append(r)
-        except OSError:
-            pass
-    out.sort(key=lambda r: r.get('t', 0))
-    return out[-limit:]
+    import db
+    return db.lines_near(khz, tol, time.time() - since_s)[-limit:]
 
 
 # ----------------------------------------------------------------------------- web lookups (official APIs)

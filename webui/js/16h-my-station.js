@@ -1,6 +1,6 @@
 // ================================================================ ⚙ My station
 // Your callsign and location (grid square, latitude/longitude, the browser's location, or a click on the
-// map). Saved on this computer only (data/station.json via the local server). Used for the "you" marker and
+// map). Saved on this computer only (the local database, via the local server). Used for the "you" marker and
 // the nearest receiver at start-up, distances in the map's right-click, the QSL cards and the ADIF export.
 const msCard = document.createElement('div'); msCard.id = 'msCard';
 msCard.innerHTML = `<div class="msHead">My station <button class="msX" title="Close">✕</button></div>

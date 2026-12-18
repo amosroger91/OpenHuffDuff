@@ -86,7 +86,7 @@ All inside the OpenHuffDuff folder, all safe to delete:
 | Folder | What |
 |---|---|
 | `data/` | downloaded schedules and caches |
-| `data/transcripts/<kHz>kHz.jsonl` | the decoded text of every channel you've listened to, one line per transmission |
+| `data/openhuffduff.db` | **all your data in one portable SQLite file**: logbook, every decoded line (transcripts), your station, receiver health, the Locate accuracy record, and what any Reset removed. Copy this one file to back up or move everything; `OHD_DB` points the app at a different file |
 | `data/identify/` | each "What is it?" result, with the evidence it used |
 | `runs/` | Locate recordings and results |
 | `recordings/` | your MP3 recordings |

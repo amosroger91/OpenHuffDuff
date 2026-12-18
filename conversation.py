@@ -1,4 +1,4 @@
-"""Conversations: the spoken lines kept for each channel (data/transcripts/), split into sessions and
+"""Conversations: the spoken lines kept for each channel (the local database, db.py), split into sessions and
 speakers.
 
 A session is one channel (within 1.5 kHz) on one receiver with no gap over 20 minutes. Within a session,
@@ -20,7 +20,6 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TDIR = os.path.join(HERE, 'data', 'transcripts')
 GAP_S = 20 * 60
 RSSI_TOL = 4.5          # dB: closer than this to a speaker's level is the same speaker...
 F0_TOL = 28.0           # Hz: ...unless the voice pitch clearly differs
@@ -29,22 +28,8 @@ CALL = r'[A-Z0-9]{1,3}[0-9][A-Z]{1,4}(?:/[A-Z0-9]+)?'
 
 
 def _lines():
-    out = []
-    for fn in glob.glob(os.path.join(TDIR, '*kHz.jsonl')):
-        try:
-            with open(fn, encoding='utf-8') as f:
-                for ln in f:
-                    try:
-                        r = json.loads(ln)
-                    except ValueError:
-                        continue
-                    if r.get('kind') == 'voice' and r.get('text') and r.get('t'):
-                        out.append(r)
-        except OSError:
-            pass
-    out.sort(key=lambda r: r['t'])
-    return out
-
+    import db
+    return [r for r in db.lines_all('voice') if r.get('text') and r.get('t')]
 
 def _rx_key(r):
     rx = r.get('rx')
@@ -218,26 +203,13 @@ def get(sid):
 
 
 def reset():
-    """Clear every saved conversation. The transcript files are moved, not deleted, into
-    data/transcripts-backup-<UTC time>/ so they can be put back by hand. Returns (files moved, folder name)."""
-    import shutil
-    try:
-        import identify
-        lock = identify._tlock
-    except Exception:
-        import threading
-        lock = threading.Lock()
-    files = glob.glob(os.path.join(TDIR, '*kHz.jsonl'))
-    if not files:
+    """Clear every saved conversation (all decoded lines). They're moved to the database's archive table
+    first, so they can be put back. Returns (lines removed, archive name or None)."""
+    import db
+    rows = db.lines_all()
+    if not rows:
         return 0, None
-    name = 'transcripts-backup-%s' % time.strftime('%Y%m%d-%H%M%S', time.gmtime())
-    dst = os.path.join(os.path.dirname(TDIR), name)
-    os.makedirs(dst, exist_ok=True)
-    n = 0
-    with lock:
-        for f in files:
-            try:
-                shutil.move(f, os.path.join(dst, os.path.basename(f))); n += 1
-            except OSError:
-                pass
-    return n, name
+    name = 'transcripts-%s' % time.strftime('%Y%m%d-%H%M%S', time.gmtime())
+    db.archive(name, rows)
+    db.tx(lambda c: c.execute('DELETE FROM lines'))
+    return len(rows), name
