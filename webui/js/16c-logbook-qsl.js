@@ -34,11 +34,8 @@ document.body.appendChild(qslStack);
 $('#qslClear').onclick = () => { for (const c of [...qslStack.querySelectorAll('.qsl')]) qslGone(c); };
 function qslGone(c) { if (c.classList.contains('out')) return; c.classList.add('out'); setTimeout(() => { c.remove(); qslCount(); }, 550); }
 function qslCount() { qslStack.classList.toggle('many', qslStack.querySelectorAll('.qsl:not(.out)').length > 1); }
-function lbPlace() {                       // cover the map only, not the radio
-  const m = $('#map').getBoundingClientRect(), p = $('main').getBoundingClientRect();
-  Object.assign(lbWrap.style, {top: (m.top - p.top) + 'px', left: (m.left - p.left) + 'px', width: m.width + 'px', height: m.height + 'px'});
-}
-window.addEventListener('resize', lbPlace); setInterval(lbPlace, 1500); lbPlace();
+function lbPlace() {}                      // the book now covers the whole window (fixed in CSS)
+document.body.appendChild(lbWrap);
 
 const utc = (t, date) => { const d = new Date(t * 1000).toISOString(); return date ? d.slice(0, 10) + ' ' + d.slice(11, 16) : d.slice(11, 16); };
 const ago = t => { const s = Date.now() / 1000 - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; };
@@ -245,3 +242,5 @@ $('#lbReset').onclick = async () => {
     lbLoad();
   };
 };
+// clicking the dimmed window around the open book closes it
+lbWrap.addEventListener('click', ev => { if (ev.target === lbWrap && $('#logbook').classList.contains('opened')) lbToggle(false); });

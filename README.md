@@ -121,7 +121,7 @@ communication towers (blue), 5,450 police, fire and municipal sites (orange), 22
 **E-logbook.** The log book open over the map: every callsign the decoders picked out, hand-written on ruled
 paper with frequency, band, mode and receiver; a newly heard station (here W5SC in Texas) arrives as a QSL card.
 
-![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
+![The log book open, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
 **Start-up.** The radio's own phosphor display warms up: a spectrum trace scans the band and locks onto the
 station, and status lights report what's really happening (receivers online, space weather, the receiver
@@ -219,7 +219,7 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 ### E-logbook and QSL cards
 
-![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
+![The log book open, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
 **Layout.** ⛶ (top left of the map) makes the whole app full screen. Drag the thin handles between the map and the waterfall, and between the waterfall and the radio panel, to give each the height you want; the sizes are remembered. Double-click a handle to go back to the default.
 

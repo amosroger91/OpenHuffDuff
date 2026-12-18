@@ -418,8 +418,9 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
   color:#ffb547;text-shadow:0 0 6px rgba(255,170,60,.55)}
 
 /* ---------- e-logbook: a bound log book over the map, hand-written on lined paper */
-#lbWrap{position:absolute;z-index:1100;pointer-events:none;perspective:2200px}
-#logbook{position:absolute;left:50%;top:50%;width:min(1120px,calc(100% - 36px));height:calc(100% - 28px);
+#lbWrap{position:fixed;inset:0;z-index:3500;pointer-events:none;perspective:2200px}
+#lbWrap:has(.book.shown){background:rgba(5,8,11,.55);pointer-events:auto;transition:background .4s}
+#logbook{position:absolute;left:50%;top:50%;width:min(1180px,calc(100% - 48px));height:min(860px,calc(100% - 48px));
   transform:translate(-50%,-50%);display:none;pointer-events:auto;transform-style:preserve-3d}
 #logbook.shown{display:block;animation:bookIn .45s cubic-bezier(.2,.8,.3,1) both}
 #logbook.leaving{animation:bookOut .4s ease-in forwards}
