@@ -1,5 +1,5 @@
 // ================================================================ the conversation book
-// 💬 Talk opens a second book: everything said on a channel, written out line by line, each speaker in
+// Transcript opens a second book: everything said on a channel, written out line by line, each speaker in
 // their own ink. Speakers are told apart by signal strength (and voice pitch), and named by the callsign
 // they give as their own; otherwise Person 1, 2... (conversation.py). Pages turn like the log book's.
 const cv = {open: false, busy: false, id: null, list: [], pf: null, key: '', last: null};
