@@ -62,7 +62,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 12, clas
 const legend = L.control({position: 'bottomright'});
 legend.onAdd = () => { const d = L.DomUtil.create('div', 'legend');
   d.innerHTML = '<span class="dot" style="background:#4cc38a"></span>TDoA-capable, free<br><span class="dot" style="background:#3b9eff"></span>listen only<br>' +
-    '<span class="dot" style="background:#8a6bb8"></span>browser only (open on Kiwi)<br><span class="dot" style="background:#55616b"></span>full / doesn\'t cover freq<br><span class="dot" style="border:2px solid #f0a43a"></span>selected for TDoA';
+    '<span class="dot" style="background:#8a6bb8"></span>browser only (open on Kiwi)<br><span class="dot" style="background:#55616b"></span>full / doesn\'t cover freq<br><span class="dot" style="background:#3a4249;opacity:.6"></span>couldn\'t connect (24 h)<br><span class="dot" style="border:2px solid #f0a43a"></span>selected for TDoA';
   return d; };
 legend.addTo(map);
 
@@ -70,6 +70,7 @@ function styleFor(r) {
   const k = key(r), sel = selected.has(k), on = st.rx && key(st.rx) === k;
   let fill = '#55616b', op = 0.55;
   if (!r.full && covers(r)) { fill = r.api_ok === false ? '#8a6bb8' : r.tdoa_ready ? '#4cc38a' : '#3b9eff'; op = r.api_ok === false ? 0.6 : 0.9; }
+  if (rxDown(r) && !on) { fill = '#3a4249'; op = 0.4; }
   return {radius: on ? 8 : sel ? 7 : 5, fillColor: on ? '#e5484d' : fill, fillOpacity: op,
           color: sel ? '#f0a43a' : on ? '#ff8f92' : '#0b0f12', weight: sel || on ? 3 : 1, className: on ? 'pulse' : ''};
 }
@@ -84,6 +85,7 @@ function popupHtml(r) {
     ${r.full ? '<br><span style="color:#ff9a9d">All slots in use</span>' : ''}
     ${r.health ? `<br><span class="hint" style="color:${r.health.bad ? '#ff9a9d' : r.health.rate >= 0.8 ? '#8ff0bd' : '#ffd166'}">Worked for us ${r.health.ok} of ${r.health.ok + r.health.fail} times${r.health.bad ? ` · skipped for ${r.health.bad_min} min (${esc(r.health.why).slice(0, 70)})` : ''}</span>` : ''}
     ${!covers(r) ? '<br><span style="color:#ff9a9d">Does not cover ' + f + ' kHz</span>' : ''}
+    ${rxDown(r) ? `<br><span style="color:#ffb27a">Couldn't be listened to at ${new Date(rxDown(r).at).toISOString().slice(11, 16)} UTC${rxDown(r).why ? ' (' + esc(rxDown(r).why) + ')' : ''}: greyed out and skipped until ${new Date(rxDown(r).until).toISOString().slice(11, 16)} UTC tomorrow. You can still try it.</span>` : ''}
     <div class="pop-actions">
       <button data-act="listen" data-k="${esc(k)}" ${canListen(r) ? '' : 'disabled'}>▶ Listen</button>
       <button data-act="sel" data-k="${esc(k)}" ${!r.tdoa_ready ? 'disabled' : ''}>${selected.has(k) ? '− Remove from' : '+ Add to'} TDoA</button>

@@ -35,4 +35,17 @@ const usable = r => r.tdoa_ready && !r.full && covers(r);
 // a receiver that often failed us counts as if it were farther away (up to 1500 km)
 const rxPenalty = r => r.health && r.health.rate != null ? (1 - r.health.rate) * 1500 : 0;
 const canListen = r => r.api_ok !== false && !r.full && covers(r);
+// receivers we couldn't listen to (failed twice in a row): greyed out and skipped by the automatic picks for
+// 24 hours; you can still pick one by hand, and a good connection clears the mark
+const RX_DOWN_H = 24;
+const rxDownMap = () => { try { return JSON.parse(localStorage.getItem('rxDown') || '{}'); } catch (e) { return {}; } };
+const rxDown = r => { const v = rxDownMap()[key(r)]; return v && v.until > Date.now() ? v : null; };
+function rxMarkDown(r, why) {
+  const m = rxDownMap(), now = Date.now();
+  for (const k in m) if (m[k].until < now) delete m[k];
+  m[key(r)] = {until: now + RX_DOWN_H * 3600e3, at: now, why: String(why || '').slice(0, 80)};
+  localStorage.setItem('rxDown', JSON.stringify(m));
+  if (typeof restyle === 'function') restyle(key(r));
+}
+function rxClearDown(r) { const m = rxDownMap(); if (m[key(r)]) { delete m[key(r)]; localStorage.setItem('rxDown', JSON.stringify(m)); if (typeof restyle === 'function') restyle(key(r)); } }
 

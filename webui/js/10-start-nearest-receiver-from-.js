@@ -54,34 +54,25 @@ function lastTuned() { try { return JSON.parse(localStorage.getItem(RESUME_KEY) 
 setInterval(saveTuned, 2000);
 window.addEventListener('pagehide', saveTuned);
 async function resumeLast(last) {
-  try { return await resumeTry(last, 0); } finally { resumePending = false; }
+  try { return await resumeTry(last); } finally { resumePending = false; }
 }
-async function resumeTry(last, attempt) {
+async function resumeTry(last) {
   if (!last || !last.host) return false;
   for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
   const r = RX.find(x => x.host === last.host && (!last.port || +x.port === +last.port));
-  if (!r || !canListen(r)) { autoMsg(`Your last receiver (${last.host}) ${r ? 'is full or doesn\'t cover this frequency' : 'is offline'}: finding another…`); return false; }
+  if (!r || !canListen(r) || rxDown(r)) { autoMsg(`Your last receiver (${last.host}) ${r ? 'is full or doesn\'t cover this frequency' : 'is offline'}: finding another…`); return false; }
   if (st.rx) return true;                                               // the user picked one meanwhile
   autoMsg(`Back where you left off: ${r.name.slice(0, 50)}, ${st.freq.toFixed(3)} kHz ${st.mode.toUpperCase()}…`);
   map.setView([r.lat, r.lon], Math.max(map.getZoom(), 4));
   if (last.zoom != null) wf.req = {cf: last.cf || st.freq, zoom: last.zoom};
-  listen(r);
-  for (let t = 0; t < 50; t++) { await sleep(500); if (audio.live || st.rx !== r) break; }
-  if (st.rx !== r) return true;
-  if (audio.live) {
+  listen(r);                    // listen() itself retries once and then moves to the nearest other receiver
+  for (let t = 0; t < 150; t++) { await sleep(500); if (audio.live || st.rx !== r) break; }
+  if (audio.live && st.rx === r) {
     if (last.zoom != null && last.cf != null) setTimeout(() => { try { wfSet(last.cf, last.zoom); } catch (e) { } }, 1500);
     autoMsg(`Back where you left off: ${r.name.slice(0, 60)}, ${st.freq.toFixed(3)} kHz ${st.mode.toUpperCase()}.`);
     return true;
   }
-  stopStreams(true);
-  if (attempt === 0) {                    // the page we just left may still hold its slot for a few seconds
-    autoMsg(`${r.name.slice(0, 50)} is busy: trying again…`);
-    await sleep(4000);
-    if (!st.rx) return resumeTry(last, 1);
-    return true;
-  }
-  autoMsg(`${r.name.slice(0, 50)} didn't answer: finding the nearest receiver instead…`);
-  return false;
+  return !!st.rx;               // it switched to another receiver (true), or gave up (false: find the nearest)
 }
 async function startNearest() {
   if (!st.rx && await resumeLast(lastTuned())) return;
@@ -121,16 +112,15 @@ async function pickNearest(me, how) {
   drawSites();
   map.setView([me.lat, me.lon], 5);
   for (let i = 0; i < 40 && !RX.length; i++) await sleep(250);          // receiver list still loading
-  const cands = RX.filter(r => canListen(r) && r.api_ok !== false && !r.full && !(r.health && r.health.bad)).sort((a, b) => gc(me, a) + rxPenalty(a) - gc(me, b) - rxPenalty(b)).slice(0, 5);
-  for (const r of cands) {
-    if (st.rx && st.rx !== r) return;                                    // the user picked one meanwhile
+  const cands = RX.filter(r => canListen(r) && !rxDown(r) && r.api_ok !== false && !r.full && !(r.health && r.health.bad)).sort((a, b) => gc(me, a) + rxPenalty(a) - gc(me, b) - rxPenalty(b)).slice(0, 5);
+  const r = cands[0];
+  if (r) {
     autoMsg(`Connecting to the nearest receiver: ${r.name.slice(0, 50)} (${Math.round(gc(me, r))} km away)…`);
-    listen(r);
-    for (let t = 0; t < 60; t++) { await sleep(500); if (audio.live || !st.rx) break; }
-    if (audio.live) { autoMsg(`Listening on the nearest receiver that would take us: ${r.name.slice(0, 60)}, ${Math.round(gc(me, r))} km away${how}.`); return; }
-    if (st.rx && st.rx !== r) return;
+    listen(r);                  // retries once, then moves on to the next nearest by itself
+    for (let t = 0; t < 150; t++) { await sleep(500); if (audio.live || !st.rx) break; }
+    if (audio.live && st.rx) { autoMsg(`Listening on ${st.rx.name.slice(0, 60)}, ${Math.round(gc(me, st.rx))} km away${how}.`); return; }
   }
-  autoMsg('None of the 5 nearest receivers would take a listener right now: pick one on the map.');
+  autoMsg('None of the nearest receivers would take a listener right now: pick one on the map.');
   bootDone(2500);
 }
 // browsers keep sound off until the page has been clicked once

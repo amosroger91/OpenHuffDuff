@@ -32,17 +32,17 @@ async function listen(r, opts = {}) {
   try { res = await fetch('/api/listen?' + q, {signal: audio.ctrl.signal}); }
   catch (e) { clearTimeout(giveUp); if (gen === audio.gen) {
       if (opts.resume) return audioLost(r, gen, 'No answer');
-      stopStreams(true); status('No answer from receiver', true); wfMsg('No answer from this receiver: try another one.'); } return; }
+      connectFailed(r, gen, 'no answer', opts); } return; }
   clearTimeout(giveUp);
   if (!res.ok) {
     let msg = 'receiver refused'; try { msg = (await res.json()).error; } catch (e) {}
     if (gen === audio.gen) {
       if (opts.resume) return audioLost(r, gen, msg);
-      stopStreams(true); status(msg, true); wfMsg(msg + ' Try another receiver.'); }
+      connectFailed(r, gen, msg, opts); }
     return;
   }
   const sr = parseInt(res.headers.get('X-Sample-Rate')), ch = parseInt(res.headers.get('X-Channels')) || 1;
-  audio.live = true; audio.lastData = audio.connectedAt = performance.now();
+  audio.live = true; audio.lastData = audio.connectedAt = performance.now(); rxClearDown(r);
   status(opts.resume ? `Reconnected · audio ${sr} Hz` : `Audio ${sr} Hz`);
   pollStatus(gen);
   startWaterfall(gen, keepView);
@@ -69,10 +69,31 @@ async function listen(r, opts = {}) {
 const RC_MAX = 6, RC_SWITCH = 3, RC_DELAY = [2, 4, 8, 15];
 const rc = {audioTries: 0, wfTries: 0, audioTimer: null, wfTimer: null, failed: new Map()};
 const serverUp = () => fetch('/api/infra/prefetch?bbox=0,0,0,0', {cache: 'no-store'}).then(() => true, () => false);
-function nextReceiver(r) {
+function nextReceiver(r, from = r) {
   const now = Date.now();
-  return RX.filter(x => key(x) !== key(r) && canListen(x) && !(rc.failed.get(key(x)) > now) && !(x.health && x.health.bad))
-           .sort((a, b) => gc(r, a) + rxPenalty(a) - gc(r, b) - rxPenalty(b))[0];
+  return RX.filter(x => key(x) !== key(r) && canListen(x) && !rxDown(x) && !(rc.failed.get(key(x)) > now) && !(x.health && x.health.bad))
+           .sort((a, b) => gc(from, a) + rxPenalty(a) - gc(from, b) - rxPenalty(b))[0];
+}
+// a receiver that won't take us: try it once more after 3 s; if that fails too, grey it out for 24 hours
+// and move to the nearest other receiver (nearest to you if your location is known), up to 6 hops
+async function connectFailed(r, gen, why, opts) {
+  if (gen !== audio.gen) return;
+  why = String(why || 'no answer').replace(/[.\s]+$/, '');
+  if (!(await serverUp())) { status('Local server not answering: trying again as soon as it is back…', true);
+    rc.audioTimer = setTimeout(() => { if (gen === audio.gen && st.rx && key(st.rx) === key(r)) listen(r, opts); }, 3000); return; }
+  if (!opts.retried) {
+    status(`${r.name.slice(0, 40)}: ${why}. Trying again…`, true); wfMsg(`Couldn't connect (${why}). Trying again in 3 s…`);
+    rc.audioTimer = setTimeout(() => { if (gen === audio.gen && st.rx && key(st.rx) === key(r)) listen(r, {...opts, retried: true}); }, 3000);
+    return;
+  }
+  rxMarkDown(r, why);
+  const hops = (opts.hops || 0) + 1;
+  const home = myStation.lat != null ? {lat: myStation.lat, lon: myStation.lon} : youMarker ? {lat: youMarker.getLatLng().lat, lon: youMarker.getLatLng().lng} : r;
+  const n = hops <= 6 ? nextReceiver(r, home) : null;
+  if (!n) { stopStreams(true); status(`${r.name.slice(0, 40)}: ${why}`, true); wfMsg(`Couldn't connect (${why}), and no other receiver nearby would take us: pick one on the map.`); return; }
+  status(`${r.name.slice(0, 30)} couldn't be reached (${why}): switching to ${n.name.slice(0, 40)}`, true);
+  wfMsg(`Couldn't connect to ${r.name.slice(0, 40)} (greyed out for 24 h). Trying the nearest other receiver: ${n.name.slice(0, 50)}…`);
+  listen(n, {hops});
 }
 async function audioLost(r, gen, why) {
   audio.stalled = false; audio.live = false; meter.target = -127;
@@ -84,7 +105,7 @@ async function audioLost(r, gen, why) {
     return;
   }
   if (rc.audioTries >= RC_SWITCH) {                       // this receiver keeps failing: move to the nearest other one
-    rc.failed.set(key(r), Date.now() + 10 * 60000);
+    rxMarkDown(r, why);
     const n = nextReceiver(r);
     if (n) {
       status(`${r.name.slice(0, 30)} keeps dropping (${why}): switching to ${n.name.slice(0, 40)}, ${Math.round(gc(r, n))} km away`, true);
