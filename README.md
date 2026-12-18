@@ -225,7 +225,7 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode (what was on the air: "FT8 (digital)", "SSB voice (LSB)", "CW"…), decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
-- **📖 Log** (or the `l` key) opens the logbook over the map as a leather-bound book: the cover swings open on its spine to hand-written entries on ruled paper, and swings shut again when you close it. **Heard** lists every observation; **Stations** groups them by callsign with bands, modes and receivers. Click a row for the words heard, lookup links (QRZ, FCC, HamQTH, PSK Reporter) and *Show on map*; click a frequency to tune there.
+- **📖 Log** (or the `l` key) opens the logbook across the whole window as a leather-bound book. It lands closed, then the hard cover flips open; the entries are hand-written on ruled pages, and you **turn the pages** like a real book: drag a page corner, click the brass ‹ › studs, or use ← → (Page Up / Page Down). Each page's header gives the dates it covers. Closing turns back to the cover and puts the book away. **Heard** lists every observation; **Stations** groups them by callsign with bands, modes and receivers. Click a line for a slip with the words heard, lookup links (QRZ, FCC, HamQTH, PSK Reporter) and *Show on map*; click a frequency to tune there. The page turning is [StPageFlip](https://github.com/Nodlik/StPageFlip) (MIT), included in `webui/js/000-vendor-page-flip.js`.
 - **✎ Write entry** (or `n` with the book open) writes in a station the decoders missed: call, frequency, mode, UTC time, receiver and notes, filled in from what you're tuned to. Hand-written entries are marked ✎.
 - **Strike out** a line the decoder got wrong with the ✕ at its end: it's crossed through in red pencil and removed, with **Undo** for a few seconds.
 - **CSV ↓ / ADIF ↓** download the log (filtered by the search box). ADIF entries are marked `SWL=Y`: heard, not worked.
@@ -297,6 +297,22 @@ The layers button (top right of the map) has optional overlays; your choice is r
   the station and what it heard. PSK Reporter asks automated clients for at most one query every 5 minutes,
   so while the page is open the server makes exactly that: one band per 5 minutes, your tuned band first,
   then the busiest bands in turn. Every band's last result is kept, so the layer shows at once.
+- **# Maidenhead grid squares:** fields everywhere, squares from zoom 4, subsquares from zoom 8, labelled.
+- **CQ zones / ITU zones:** zone boundaries and numbers (from [HB9HIL/hamradio-zones-geojson](https://github.com/HB9HIL/hamradio-zones-geojson), MIT).
+- **🌙 Moon:** where it's overhead, with its phase and age; hover for details (useful for moon-bounce).
+- **📣 DX cluster spots:** the last 200 spots from HamQTH's public cluster feed, drawn from the spotter's country
+  to the station spotted and coloured by band; your band is highlighted. Click a spot to tune there.
+- **🛰 Satellites & ISS:** every amateur satellite and the space stations, positions computed from CelesTrak's
+  orbital elements (with `sgp4`), updated every 30 s. The ISS shows its next 90 minutes of ground track and the
+  area that can hear it; click any satellite to show its track.
+- **🌋 Earthquakes, storms & fires:** M4.5+ earthquakes in the last day (USGS) and open storms (with tracks),
+  wildfires and volcanoes (NASA EONET).
+- **🌧 Rain radar (RainViewer):** the latest radar picture; heavy cells usually mean thunderstorm static.
+- **🕓 World clocks:** UTC, local time and seven cities in the bottom-left corner.
+
+**Right-click anywhere on the map** for that spot's grid square, CQ and ITU zone, whether the sun is up,
+sunrise and sunset (UTC), local solar time, and the distance and short/long-path headings from the receiver
+you're on.
 
 **Who transmits around here** (OpenStreetMap, via the free Overpass API): six more layers for the area in
 view, once you're zoomed in to roughly 150 km across. Click a dot for its name, operator, tower type,
@@ -653,6 +669,8 @@ error is more than 20 % worse than `tests/known_baseline.json` (`OHD_KNOWN_RUNS=
 | `monitor.py`, `digimodes.py`, `callsigns.py` | speech/Morse/RTTY/PSK31/FT8/FT4/WSPR decoding, callsign lookup |
 | `rxhealth.py`, `knownlog.py` | which receivers work, the known-site accuracy log |
 | `stations.py`, `bandplan.py`, `propagation.py`, `infra.py` | schedules, band plan, propagation and map layers |
+| `geolayers.py` | zones, DX cluster, satellites, natural events and weather for the map |
+| `logbook.py` | the e-logbook (CSV / ADIF export, write-in, strike-out, reset) |
 
 ## Etiquette
 
