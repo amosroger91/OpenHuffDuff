@@ -514,7 +514,16 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
 .coverNo{margin-top:22px;font:11px Georgia,serif;letter-spacing:.3em;opacity:.8}
 .coverBack{transform:rotateY(180deg);background:linear-gradient(90deg,#efe3c4,#e6d6b1);box-shadow:inset 0 0 30px rgba(90,60,20,.3)}
 /* ---------- QSL cards: new log entries arrive as vintage cards over the map */
-#qslStack{position:absolute;right:18px;bottom:18px;display:flex;flex-direction:column-reverse;gap:10px;align-items:flex-end;pointer-events:none}
+#qslStack{position:fixed;right:22px;top:14px;bottom:14px;z-index:4000;display:flex;flex-direction:column;gap:12px;align-items:flex-end;
+  pointer-events:none;overflow:visible}
+#qslClear{display:none;pointer-events:auto;font:700 10px 'Courier New',monospace;letter-spacing:.12em;color:#f2e6c6;cursor:pointer;
+  background:rgba(40,30,20,.85);border:1px solid #c9b68c;border-radius:12px;padding:3px 10px;box-shadow:0 4px 10px rgba(0,0,0,.5)}
+#qslStack.many #qslClear{display:block}
+#qslClear:hover{background:#b3262d;border-color:#b3262d}
+.qslX{position:absolute;right:6px;top:5px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(60,40,20,.4);background:rgba(255,250,235,.7);
+  color:#5a4a33;font:700 12px/1 Georgia,serif;cursor:pointer;opacity:.55;transition:opacity .15s,background .15s}
+.qsl:hover .qslX{opacity:1}
+.qslX:hover{background:#b3262d;color:#fff;border-color:#b3262d}
 .qsl{pointer-events:auto;cursor:pointer;position:relative;width:340px;padding:14px 18px 12px;color:#2a2219;
   font-family:Georgia,'Times New Roman',serif;border-radius:3px;transform:rotate(var(--tilt));
   background:
@@ -541,3 +550,14 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
   font:900 15px 'Courier New',monospace;letter-spacing:.14em;opacity:.72;text-align:center;mix-blend-mode:multiply}
 .qslStamp small{display:block;font:700 8px 'Courier New',monospace;letter-spacing:.08em}
 .qslFoot{margin-top:7px;text-align:right;font:700 10px 'Courier New',monospace;letter-spacing:.2em;color:var(--ink)}
+
+/* ---- drag handles between map, waterfall and radio panel */
+.splitH{flex:none;height:9px;margin:-4px 0;position:relative;z-index:600;cursor:row-resize;touch-action:none}
+.splitH i{position:absolute;left:50%;top:3px;width:46px;height:3px;margin-left:-23px;border-radius:2px;
+  background:linear-gradient(90deg,#3a4652,#6b7a88,#3a4652);box-shadow:0 1px 0 #000a;opacity:.55;transition:opacity .15s,width .15s,margin .15s}
+.splitH:hover i,.splitH.drag i{opacity:1;width:90px;margin-left:-45px;background:linear-gradient(90deg,#4b6f8f,#9fd3ff,#4b6f8f)}
+.splitH:hover::after,.splitH.drag::after{content:'';position:absolute;left:0;right:0;top:4px;height:1px;background:#9fd3ff55}
+body.resizing, body.resizing *{cursor:row-resize !important;user-select:none !important}
+body.resizing #map, body.resizing iframe{pointer-events:none}
+#panel.sized{overflow:auto;align-items:stretch}
+#panel.sized > *{min-height:0}

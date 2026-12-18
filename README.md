@@ -75,7 +75,7 @@ around the world, and anyone with a browser can use it.
   and put on the map.
 - **E-logbook and QSL cards.** Every callsign heard is logged with time, frequency, band, mode and the
   receiver that heard it, searchable under **📖 Log** and exportable as CSV or ADIF. Each new station pops
-  up over the map as a vintage QSL card.
+  up as a vintage QSL card, stacking down the right side of the window.
 - **? What is it.** A small local AI (Ollama) looks at everything the app knows about the signal: the band
   plan, the schedule, the decoded text and callsigns, the signal's shape and any Locate result, searches the
   web if it needs to, and tells you what you're hearing, with the station's details beside it.
@@ -221,13 +221,15 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 ![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
+**Layout.** Drag the thin handles between the map and the waterfall, and between the waterfall and the radio panel, to give each the height you want; the sizes are remembered. Double-click a handle to go back to the default.
+
 Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode (what was on the air: "FT8 (digital)", "SSB voice (LSB)", "CW"…), decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
 - **📖 Log** (or the `l` key) opens the logbook over the map as a leather-bound book: the cover swings open on its spine to hand-written entries on ruled paper, and swings shut again when you close it. **Heard** lists every observation; **Stations** groups them by callsign with bands, modes and receivers. Click a row for the words heard, lookup links (QRZ, FCC, HamQTH, PSK Reporter) and *Show on map*; click a frequency to tune there.
 - **✎ Write entry** (or `n` with the book open) writes in a station the decoders missed: call, frequency, mode, UTC time, receiver and notes, filled in from what you're tuned to. Hand-written entries are marked ✎.
 - **Strike out** a line the decoder got wrong with the ✕ at its end: it's crossed through in red pencil and removed, with **Undo** for a few seconds.
 - **CSV ↓ / ADIF ↓** download the log (filtered by the search box). ADIF entries are marked `SWL=Y`: heard, not worked.
-- **QSL cards:** each new station logged pops up over the map as a vintage-style QSL card. Click one to open the logbook.
+- **QSL cards:** each new station logged pops up as a vintage-style QSL card on the right side of the window, newest on top, as many as fit down the screen. ✕ dismisses one, **✕ dismiss all** clears them, hovering keeps a card up, and clicking one opens the logbook. Cards leave by themselves after 20 seconds.
 
 ## The web UI in detail
 

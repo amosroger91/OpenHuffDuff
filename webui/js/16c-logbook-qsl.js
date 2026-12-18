@@ -23,8 +23,15 @@ lbWrap.innerHTML = `<div id="logbook" class="book">
       <div id="lbUndo"></div>
     </div>
   </div>
-  <div id="qslStack"></div>`;
+`;
 $('main').appendChild(lbWrap);
+// QSL cards stack down the right side of the whole window, newest on top; ✕ dismisses one, the chip all
+const qslStack = document.createElement('div'); qslStack.id = 'qslStack';
+qslStack.innerHTML = '<button id="qslClear" title="Dismiss all cards">✕ dismiss all</button>';
+document.body.appendChild(qslStack);
+$('#qslClear').onclick = () => { for (const c of [...qslStack.querySelectorAll('.qsl')]) qslGone(c); };
+function qslGone(c) { if (c.classList.contains('out')) return; c.classList.add('out'); setTimeout(() => { c.remove(); qslCount(); }, 550); }
+function qslCount() { qslStack.classList.toggle('many', qslStack.querySelectorAll('.qsl:not(.out)').length > 1); }
 function lbPlace() {                       // cover the map only, not the radio
   const m = $('#map').getBoundingClientRect(), p = $('main').getBoundingClientRect();
   Object.assign(lbWrap.style, {top: (m.top - p.top) + 'px', left: (m.left - p.left) + 'px', width: m.width + 'px', height: m.height + 'px'});
@@ -201,9 +208,16 @@ function qsl(e) {
     <div class="qslVia">Heard via ${esc(rxShort(e))}${e.band ? ` · ${esc(e.band)}` : ''}</div>
     ${(e.heard || [])[0] ? `<div class="qslHeard">“${esc(e.heard[0].slice(0, 90))}”</div>` : ''}
     <div class="qslStamp">LOGGED<small>${esc(day)}</small></div>
-    <div class="qslFoot">PSE QSL · TNX · 73</div>`;
-  c.onclick = () => { lbToggle(true); c.classList.add('out'); setTimeout(() => c.remove(), 500); };
-  const st = $('#qslStack'); st.appendChild(c);
-  while (st.children.length > 3) st.firstChild.remove();
-  setTimeout(() => { c.classList.add('out'); setTimeout(() => c.remove(), 600); }, 11000);
+    <div class="qslFoot">PSE QSL · TNX · 73</div>
+    <button class="qslX" title="Dismiss">✕</button>`;
+  c.onclick = ev => { if (ev.target.closest('.qslX')) { ev.stopPropagation(); qslGone(c); return; } lbToggle(true); qslGone(c); };
+  c.onmouseenter = () => clearTimeout(c._t);                          // hovering keeps a card up
+  c.onmouseleave = () => { c._t = setTimeout(() => qslGone(c), 6000); };
+  $('#qslClear').after(c);                                             // newest at the top
+  // as many as fit down the window; the oldest go first
+  const cards = [...qslStack.querySelectorAll('.qsl:not(.out)')];
+  let room = qslStack.clientHeight - 40;
+  for (const k of cards) { room -= (k.offsetHeight || 260) + 10; if (room < 0 && k !== c) qslGone(k); }
+  qslCount();
+  c._t = setTimeout(() => qslGone(c), 20000);
 }
