@@ -195,13 +195,35 @@ def restore(e):
     return e
 
 
+DIGITAL = {'ft8': 'FT8', 'ft4': 'FT4', 'wspr': 'WSPR', 'psk31': 'PSK31', 'rtty': 'RTTY', 'js8': 'JS8'}
+
+
+def op_mode(e):
+    """What was actually on the air, for people: 'FT8 (digital)', 'SSB voice (USB)', 'CW', 'AM'...
+    The receiver's own mode (e['mode']) stays as it is, for tuning back to it."""
+    k, m = (e.get('kind') or '').lower(), (e.get('mode') or '').lower()
+    if k in DIGITAL:
+        return '%s (digital)' % DIGITAL[k]
+    if m in DIGITAL:                                 # hand-written entries pick the mode itself
+        return '%s (digital)' % DIGITAL[m]
+    if k == 'cw' or m == 'cw':
+        return 'CW'
+    if m in ('usb', 'lsb'):
+        return 'SSB voice (%s)' % m.upper()
+    if m in ('am', 'amn'):
+        return 'AM voice'
+    if m == 'nbfm':
+        return 'FM voice'
+    return m.upper()
+
+
 def entries(q='', limit=2000):
     q = (q or '').strip().lower()
     with _lock:
-        L = list(_load())
+        L = [dict(e, op_mode=op_mode(e)) for e in _load()]
     if q:
         L = [e for e in L if q in ' '.join(str(e.get(k) or '') for k in
-                                           ('call', 'freq', 'mode', 'kind', 'band', 'rx_name', 'rx_host', 'country', 'city', 'name')).lower()
+                                           ('call', 'freq', 'mode', 'op_mode', 'kind', 'band', 'rx_name', 'rx_host', 'country', 'city', 'name')).lower()
              or any(q in h.lower() for h in e.get('heard', []))]
     L.sort(key=lambda e: -e['last'])
     return L[:limit]
@@ -219,7 +241,7 @@ def stations(q=''):
         s['count'] += e['count']
         s['entries'] += 1
         s['bands'].add(e.get('band') or '%.0f kHz' % e['freq'])
-        s['modes'].add((e.get('mode') or '').upper())
+        s['modes'].add(op_mode(e))
         s['receivers'].add(e.get('rx_name') or e.get('rx_host') or '?')
     out = []
     for s in by.values():
@@ -239,7 +261,7 @@ def to_csv(q=''):
                 'country', 'location', 'grid', 'receiver', 'receiver_host', 'receiver_lat', 'receiver_lon', 'heard'])
     for e in sorted(entries(q, 100000), key=lambda e: e['first']):
         w.writerow([_utc(e['first'], '%Y-%m-%d %H:%M:%S'), _utc(e['last'], '%Y-%m-%d %H:%M:%S'), e['call'], e['freq'],
-                    e.get('band', ''), (e.get('mode') or '').upper(), e.get('kind', ''), e['count'], e.get('country', ''),
+                    e.get('band', ''), op_mode(e), e.get('kind', ''), e['count'], e.get('country', ''),
                     ', '.join(x for x in (e.get('name'), e.get('city')) if x), e.get('grid', ''), e.get('rx_name', ''),
                     e.get('rx_host', ''), e.get('rx_lat', ''), e.get('rx_lon', ''), ' | '.join(e.get('heard', []))])
     return b.getvalue()
@@ -247,10 +269,13 @@ def to_csv(q=''):
 
 def _adif_mode(e):
     k, m = (e.get('kind') or '').lower(), (e.get('mode') or '').lower()
-    if k == 'ft8':
-        return 'FT8', None
-    if k == 'rtty':
-        return 'RTTY', None
+    for x in (k, m):
+        if x in ('ft8', 'rtty', 'wspr', 'js8'):
+            return x.upper(), None
+        if x == 'ft4':
+            return 'MFSK', 'FT4'
+        if x == 'psk31':
+            return 'PSK', 'PSK31'
     if k == 'cw' or m == 'cw':
         return 'CW', None
     if m in ('usb', 'lsb'):

@@ -221,7 +221,7 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 ![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
-Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode, decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
+Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode (what was on the air: "FT8 (digital)", "SSB voice (LSB)", "CW"…), decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
 - **📖 Log** (or the `l` key) opens the logbook over the map as a leather-bound book: the cover swings open on its spine to hand-written entries on ruled paper, and swings shut again when you close it. **Heard** lists every observation; **Stations** groups them by callsign with bands, modes and receivers. Click a row for the words heard, lookup links (QRZ, FCC, HamQTH, PSK Reporter) and *Show on map*; click a frequency to tune there.
 - **✎ Write entry** (or `n` with the book open) writes in a station the decoders missed: call, frequency, mode, UTC time, receiver and notes, filled in from what you're tuned to. Hand-written entries are marked ✎.

@@ -131,7 +131,7 @@ async function lbLoad() {
     const S = d.stations || [];
     html = S.length ? `<table class="lbT"><thead><tr><th>Call</th><th>Location</th><th>Heard</th><th>Bands</th><th>Modes</th><th>First</th><th>Last</th><th>Receivers</th></tr></thead><tbody>${S.map(s => `
       <tr data-call="${esc(s.call)}"><td class="c">${esc(s.call)}</td><td>${esc([s.city, s.country].filter(Boolean).join(', ') || '—')}${s.grid ? ` <span class="dim">${esc(s.grid)}</span>` : ''}</td>
-      <td>${s.count}×</td><td>${esc(s.bands.join(' '))}</td><td>${esc(s.modes.join(' ').toUpperCase())}</td><td>${utc(s.first, 1)}</td><td>${ago(s.last)}</td><td class="r">${esc(s.receivers.map(r => r.replace(/\s*\(.*$/, '').slice(0, 26)).join(', '))}</td></tr>
+      <td>${s.count}×</td><td>${esc(s.bands.join(' '))}</td><td>${esc(s.modes.join(', '))}</td><td>${utc(s.first, 1)}</td><td>${ago(s.last)}</td><td class="r">${esc(s.receivers.map(r => r.replace(/\s*\(.*$/, '').slice(0, 26)).join(', '))}</td></tr>
       <tr class="more" hidden><td colspan="8"><div class="clinks">${callLinks({call: s.call, loc: {uls: s.uls, lic: s.lic}})}${s.lat != null ? `<button class="ink" data-fly="${s.lat},${s.lon}">Show on map</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`
       : lbEmpty();
     $('#lbFoot').textContent = `${S.length} station${S.length === 1 ? '' : 's'} in the book`;
@@ -140,7 +140,7 @@ async function lbLoad() {
     html = E.length ? `<table class="lbT"><thead><tr><th>Date · UTC</th><th>Call</th><th>Freq</th><th>Band</th><th>Mode</th><th>×</th><th>Location</th><th>Receiver</th><th></th></tr></thead><tbody>${E.map(e => `
       <tr data-call="${esc(e.call)}" data-id="${esc(e.id)}" class="${e.id === lb.fresh ? 'fresh' : ''}${e.manual ? ' manual' : ''}"><td class="t">${utc(e.first, 1)}${e.last - e.first > 60 ? `<span class="dim">–${utc(e.last)}</span>` : ''}</td><td class="c">${esc(e.call)}</td>
       <td><a class="tune" data-f="${e.freq}" data-m="${esc(e.mode || '')}" title="Tune here">${fmtF(e.freq)}</a></td><td>${esc(e.band || '')}</td>
-      <td>${esc((e.mode || '').toUpperCase())}${e.kind && !['voice'].includes(e.kind) ? ` <span class="dim">${e.kind === 'manual' ? '✎' : esc(e.kind)}</span>` : ''}</td><td>${e.count}</td>
+      <td>${esc(e.op_mode || (e.mode || '').toUpperCase())}${e.kind === 'manual' ? ' <span class="dim">✎</span>' : ''}</td><td>${e.count}</td>
       <td>${esc([e.city, e.country].filter(Boolean).join(', ') || '—')}</td><td class="r" title="${esc(e.rx_name || e.rx_host || '')}">${esc(rxShort(e))}</td>
       <td class="del"><button title="Strike out this entry (the decoder got it wrong)" data-del="${esc(e.id)}">✕</button></td></tr>
       <tr class="more" hidden><td colspan="9">${(e.heard || []).map(h => `<div class="heard">“${esc(h)}”</div>`).join('')}
@@ -197,7 +197,7 @@ function qsl(e) {
     <div class="qslWhere">${esc(where || 'Location unknown')}${e.grid ? ` · Grid ${esc(e.grid)}` : ''}</div>
     <div class="qslTo">Radio <b>OPENHUFFDUFF</b> confirms reception of your signal</div>
     <table class="qslGrid"><tr><th>DATE</th><th>UTC</th><th>MHz</th><th>MODE</th><th>RST</th></tr>
-      <tr><td>${day}</td><td>${hm}</td><td>${(e.freq / 1000).toFixed(3)}</td><td>${esc((['ft8', 'ft4', 'wspr', 'psk31', 'rtty'].includes(e.kind) ? e.kind : e.mode || '').toUpperCase())}</td><td>${e.kind === 'cw' ? '5x9' : '5x'}</td></tr></table>
+      <tr><td>${day}</td><td>${hm}</td><td>${(e.freq / 1000).toFixed(3)}</td><td>${esc((e.op_mode || (e.mode || '').toUpperCase()).replace(' (digital)', '').replace(/^SSB voice \((\w+)\)$/, 'SSB'))}</td><td>${e.kind === 'cw' ? '5x9' : '5x'}</td></tr></table>
     <div class="qslVia">Heard via ${esc(rxShort(e))}${e.band ? ` · ${esc(e.band)}` : ''}</div>
     ${(e.heard || [])[0] ? `<div class="qslHeard">“${esc(e.heard[0].slice(0, 90))}”</div>` : ''}
     <div class="qslStamp">LOGGED<small>${esc(day)}</small></div>
