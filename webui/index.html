@@ -9,26 +9,11 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<div id="boot">
-  <div class="crt"><div class="screen">
-    <div class="bootBar">
-      <div class="bootId"><img src="/static/tesla.webp" alt=""><div><b>OPENHUFFDUFF</b><small>HF RECEIVER NETWORK &middot; DIRECTION FINDER</small></div></div>
-      <div class="bootClock"><span id="bootUtc">--:--:--</span><small>UTC</small></div>
-    </div>
-    <div class="bootScope"><canvas id="bootSpec"></canvas><div class="bootScale" id="bootScale"></div></div>
-    <div class="bootChecks">
-      <div class="chk" data-k="tube"><i></i><span>Display</span><em>warming up</em></div>
-      <div class="chk" data-k="net"><i></i><span>Receiver network</span><em>contacting kiwisdr.com</em></div>
-      <div class="chk" data-k="wx"><i></i><span>Space weather</span><em>NOAA SWPC</em></div>
-      <div class="chk" data-k="rx"><i></i><span>Receiver</span><em>finding the nearest one</em></div>
-      <div class="chk" data-k="tune"><i></i><span>Tuned</span><em>&mdash;</em></div>
-      <div class="chk" data-k="audio"><i></i><span>Audio</span><em>waiting</em><b class="bufbar"><u id="bootBuf"></u></b></div>
-    </div>
-    <div class="bootFoot">
-      <div class="bootNow" id="bootMsg">Warming up&hellip;</div>
-      <blockquote>&ldquo;If you want to find the secrets of the universe, think in terms of energy, frequency and vibration.&rdquo;<cite>Nikola Tesla</cite></blockquote>
-    </div>
-  </div></div>
+<div id="boot" class="logo">
+  <div class="bootLogo"><div class="bootMark">OpenHuffDuff</div><div class="bootModel">OHD-1</div></div>
+  <div class="bootLoad"><div>Loading</div><div id="bootPct">0%</div></div>
+  <div class="bootVer">1.0</div>
+  <div id="bootMsg" hidden></div>
 </div>
 <div id="app" class="noside">
 <aside>

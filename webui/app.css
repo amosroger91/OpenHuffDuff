@@ -17,53 +17,20 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/
 aside header{position:relative}
 /* loading screen */
 /* loading screen: the radio's own phosphor display warming up, showing real start-up state */
-#boot{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(ellipse at 50% 40%,#1b2024,#08090a 72%);transition:opacity .45s}
-#boot.gone{opacity:0;pointer-events:none;transition-delay:.35s}
-#boot .crt{width:min(760px,94vw);padding:22px;border-radius:30px;background:linear-gradient(160deg,#2b3136,#14181b 60%,#1c2125);
-  box-shadow:0 24px 70px rgba(0,0,0,.75),inset 0 2px 0 rgba(255,255,255,.08),inset 0 -3px 8px rgba(0,0,0,.6)}
-#boot .screen{position:relative;overflow:hidden;border-radius:22px/28px;padding:22px 26px 20px;
-  display:flex;flex-direction:column;gap:16px;color:#8dffae;font-family:ui-monospace,Consolas,'Courier New',monospace;
-  background:radial-gradient(ellipse at 50% 45%,#062010 0,#03140a 55%,#010603 100%);
-  box-shadow:inset 0 0 44px rgba(0,0,0,.95),0 0 0 3px #050607,0 0 0 5px #2a3035;
-  text-shadow:0 0 5px rgba(120,255,160,.5);animation:crtOn 1s cubic-bezier(.2,.7,.3,1) both}
-#boot .screen::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
-  background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px)}
-#boot .screen::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
-  background:radial-gradient(ellipse at 50% 50%,transparent 60%,rgba(0,0,0,.65) 100%),
-    linear-gradient(165deg,rgba(255,255,255,.06) 0,transparent 28%)}
-#boot.gone .screen{animation:crtOff .4s ease-in forwards}
-@keyframes crtOn{0%{transform:scale(.02,.003);filter:brightness(6)}35%{transform:scale(1,.006);filter:brightness(4)}
-  70%{transform:scale(1,1.03);filter:brightness(1.5)}100%{transform:none;filter:none}}
-@keyframes crtOff{0%{transform:none}60%{transform:scale(1,.006);filter:brightness(4)}100%{transform:scale(0,0);filter:brightness(8)}}
-#boot .bootBar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(141,255,174,.22);padding-bottom:12px}
-#boot .bootId{display:flex;align-items:center;gap:12px}
-#boot img{width:40px;height:40px;filter:invert(1) grayscale(1) sepia(1) hue-rotate(75deg) saturate(4) brightness(.9);mix-blend-mode:screen;opacity:.85}
-#boot .bootId b{display:block;font-size:17px;letter-spacing:.26em}
-#boot .bootId small,#boot .bootClock small{display:block;font-size:9px;letter-spacing:.2em;opacity:.55;margin-top:3px}
-#boot .bootClock{text-align:right;font-size:20px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
-#boot .bootScope{position:relative;border:1px solid rgba(141,255,174,.28);border-radius:3px;background:rgba(0,20,8,.35)}
-#bootSpec{display:block;width:100%;height:150px}
-#boot .bootScale{position:relative;height:16px;font-size:9.5px;opacity:.65;border-top:1px solid rgba(141,255,174,.18)}
-#boot .bootScale span{position:absolute;top:3px;transform:translateX(-50%);white-space:nowrap}
-#boot .bootChecks{display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;font-size:12px}
-#boot .chk{display:flex;align-items:center;gap:9px;min-width:0;opacity:.55;transition:opacity .3s}
-#boot .chk.busy,#boot .chk.ok,#boot .chk.bad{opacity:1}
-#boot .chk i{flex:none;width:8px;height:8px;border-radius:50%;border:1px solid rgba(141,255,174,.5);background:transparent}
-#boot .chk.busy i{background:#ffc35a;border-color:#ffc35a;box-shadow:0 0 6px #ffb02e;animation:pulseL 1s ease-in-out infinite}
-#boot .chk.ok i{background:#7dff9f;border-color:#7dff9f;box-shadow:0 0 7px #4dff7c}
-#boot .chk.bad i{background:#ff6b6b;border-color:#ff6b6b;box-shadow:0 0 6px #ff4d4d}
-@keyframes pulseL{50%{opacity:.35}}
-#boot .chk span{flex:none;width:126px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
-#boot .chk em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4ffd3}
-#boot .bufbar{flex:none;width:56px;height:6px;border:1px solid rgba(141,255,174,.4);margin-left:auto;position:relative}
-#boot .bufbar u{position:absolute;left:0;top:0;bottom:0;width:0;background:#7dff9f;box-shadow:0 0 6px #4dff7c;text-decoration:none;transition:width .2s}
-#boot .bootFoot{display:flex;flex-direction:column;gap:10px;border-top:1px solid rgba(141,255,174,.22);padding-top:12px}
-#boot .bootNow{font-size:11.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:15px}
-#boot .bootNow::before{content:"› ";opacity:.6}
-#boot blockquote{margin:0;font:italic 14px/1.5 Georgia,'Times New Roman',serif;color:#a9e9b9;text-shadow:0 0 4px rgba(120,255,160,.35);opacity:.8}
-#boot cite{font:10px ui-monospace,Consolas,monospace;letter-spacing:.16em;opacity:.6;font-style:normal;margin-left:10px;text-transform:uppercase}
-@media (max-width:620px){#boot .bootChecks{grid-template-columns:1fr}}
+/* ---------- start-up: a radio powering on. Black logo screen, then a single loading figure, then the radio */
+#boot{position:fixed;inset:0;z-index:5000;background:#000;color:#eef1f3;font-family:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+  display:flex;align-items:center;justify-content:center;cursor:default;user-select:none}
+#boot.gone{display:none}
+#boot .bootLogo,#boot .bootLoad{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#boot .bootMark{font-weight:300;font-size:clamp(40px,7vw,92px);letter-spacing:.02em;line-height:1}
+#boot .bootModel{margin-top:.55em;font-weight:600;font-size:clamp(18px,2.6vw,34px);letter-spacing:.06em}
+#boot .bootVer{position:absolute;right:3.2vw;bottom:3vh;font-size:clamp(11px,1.2vw,16px);opacity:.9}
+#boot .bootLoad{font-size:clamp(16px,2vw,26px);line-height:1.35;display:none}
+#boot .bootLoad div + div{padding-left:2.2em}
+#boot.logo .bootLogo{animation:bootLogo 1.6s ease-out both}
+@keyframes bootLogo{0%{opacity:0}30%{opacity:1}}
+#boot.load .bootLogo,#boot.load .bootVer{display:none}
+#boot.load .bootLoad{display:flex}
 
 aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
 main{display:flex;flex-direction:column;min-width:0;height:100%;position:relative}

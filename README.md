@@ -128,7 +128,7 @@ station, and status lights report what's really happening (receivers online, spa
 chosen, the tuned frequency, the audio buffer). It switches off when audio is playing, and a reload comes
 back to the receiver and frequency you left.
 
-![Loading screen: the radio's phosphor display warming up, locked onto 15.770 MHz, with live start-up status](docs/loading.jpg)
+![Loading screen: the radio powering on, a black screen with the OpenHuffDuff name and model](docs/loading.jpg)
 
 ## Install and run
 
@@ -440,7 +440,7 @@ Without Ollama you still get all of that with a rule-based verdict. A typical an
 6 GB graphics card. **↻ Again** looks again with everything heard since.
 
 ### Side panel and start-up
-- A loading screen shows while the page connects and closes once audio streams. It's the radio's phosphor display warming up: a spectrum trace scans the band and locks onto your station, a UTC clock runs, and status lights report the real start-up (receivers online, space weather, the receiver chosen and its distance, the tuned frequency, the audio buffer)
+- Start-up looks like a transceiver powering on: a black screen with the OpenHuffDuff name, model and version, then a plain "Loading NN%" that follows the real start-up (receiver list, receiver chosen, connected, audio buffered), then it cuts straight to the radio once audio streams.
 - Map overlays (MUF contours, aurora, transmitter lines, spots) repeat on every copy of the world when you zoom out
   (or with the reason, if no receiver can be reached).
 - The side panel is hidden until you press ◎ Locate (which also clears it of the previous run). ☰ Panel
