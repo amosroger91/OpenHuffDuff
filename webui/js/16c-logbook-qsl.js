@@ -262,7 +262,15 @@ async function lbWatch() {
 setInterval(lbWatch, 4000); lbWatch();
 
 const QSL_INK = ['#b3262d', '#1f4e8c', '#1d6b4a', '#7a2f8f', '#b5561c'];
+// QSL cards key: on by default, remembered
+lb.qslOn = localStorage.getItem('qslCards') !== '0';
+$('#qslBtn').classList.toggle('on', lb.qslOn);
+$('#qslBtn').onclick = () => {
+  lb.qslOn = !lb.qslOn; localStorage.setItem('qslCards', lb.qslOn ? '1' : '0'); $('#qslBtn').classList.toggle('on', lb.qslOn);
+  if (!lb.qslOn) qslStack.querySelectorAll('.qsl:not(.out)').forEach(qslGone);
+};
 function qsl(e) {
+  if (!lb.qslOn) return;
   // details (country, grid) arrive a moment after the entry: wait briefly for them
   if (!e.country && !e._waited) { e._waited = 1; setTimeout(async () => {
     const d = await fetch('/api/logbook?limit=30').then(r => r.json()).catch(() => null);

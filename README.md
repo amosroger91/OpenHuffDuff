@@ -230,7 +230,7 @@ Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR
 - **Strike out** a line the decoder got wrong with the ✕ at its end: it's crossed through in red pencil and removed, with **Undo** for a few seconds.
 - **CSV ↓ / ADIF ↓** download the log (filtered by the search box). ADIF entries are marked `SWL=Y`: heard, not worked.
 - **Reset log** (in the book's header) erases every entry after you confirm on the page; the old log is first saved as `data/logbook-backup-<time>.json`.
-- **QSL cards:** each new station logged pops up as a vintage-style QSL card on the right side of the window, newest on top, as many as fit down the screen. ✕ dismisses one, **✕ dismiss all** clears them, hovering keeps a card up, and clicking one opens the logbook. Cards leave by themselves after 20 seconds.
+- **QSL cards** (the key next to 📖 Log, on by default; its LED shows whether it's on, and the choice is remembered): each new station logged pops up as a vintage-style QSL card on the right side of the window, newest on top, as many as fit down the screen. ✕ dismisses one, **✕ dismiss all** clears them, hovering keeps a card up, and clicking one opens the logbook. Cards leave by themselves after 20 seconds.
 
 ## The web UI in detail
 

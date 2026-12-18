@@ -161,15 +161,16 @@
         </div>
         <div class="ctlrow">
           <button id="prevF" class="tbtn" title="Previous frequency in the scan list ([)">⏮</button>
-          <button id="scanBtn" class="tbtn" title="Scan: step through the list, stop on each signal, set the mode it looks like">Scan</button>
+          <button id="scanBtn" class="key" title="Scan: step through the list, stop on each signal, set the mode it looks like">Scan</button>
           <button id="nextF" class="tbtn" title="Next frequency in the scan list (])">⏭</button>
           <select id="scanSrc" title="What next/previous/scan step through">
             <option value="sig">signals on the waterfall</option><option value="known">stations &amp; channels</option><option value="bm">bookmarks</option>
           </select>
           <select id="scanDwell" title="How long to stay on each signal"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="60">1 min</option></select>
           <button id="autoMode" class="tbtn" title="Look at the signal and pick the mode it most likely is">Auto mode</button>
-          <button id="bmBtn" class="tbtn" title="Bookmark this frequency (b)">☆</button>
-          <button id="logBtn" class="tbtn" title="E-logbook: every callsign heard, with frequency, mode, time and receiver (l)">📖 Log</button>
+          <button id="bmBtn" class="key" title="Bookmark this frequency (b)">☆</button>
+          <button id="logBtn" class="key" title="E-logbook: every callsign heard, with frequency, mode, time and receiver (l)">📖 Log</button>
+          <button id="qslBtn" class="key on" title="Pop up a QSL card for each new station logged (on by default)">QSL cards</button>
         </div>
         <div class="ctlrow tape" id="tsRow"><span class="tapeLbl">TIME SHIFT</span>
           <button id="tsBack" class="tbtn" title="Back 10 s">⏪</button>
@@ -178,8 +179,8 @@
           <div class="tapeTrack"><input type="range" id="tsScrub" class="fader" min="-300" max="0" step="0.5" value="0" title="The last 5 minutes">
             <div class="tapeScale"><span id="tsMin">−5:00</span><span id="tsMid">−2:30</span><span>NOW</span></div></div>
           <span id="tsTime" class="lcdsm">LIVE</span>
-          <button id="tsLive" class="tbtn on" title="Back to live">LIVE</button>
-          <button id="recBtn" class="tbtn" title="Record what you hear to MP3 (from where you are in the buffer)">⏺ Rec</button>
+          <button id="tsLive" class="key on" title="Back to live">LIVE</button>
+          <button id="recBtn" class="key" title="Record what you hear to MP3 (from where you are in the buffer)">⏺ Rec</button>
         </div>
       </div>
       <div id="right">

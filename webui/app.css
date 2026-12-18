@@ -180,9 +180,6 @@ details.manual summary::before{content:"▸ ";} details.manual[open] summary::be
 details.manual[open] summary{margin-bottom:8px}
 .tbtn{padding:4px 9px;font-size:12px;background:linear-gradient(#262f37,#1b2228);border:1px solid #33404b;border-radius:6px;color:#c9d3db}
 .tbtn.on{color:#5dff9d;border-color:#4d5c68}
-#scanBtn.on{color:#0b0f13;background:#ffd166;border-color:#ffd166}
-#recBtn.on{color:#fff;background:#c0392b;border-color:#e74c3c}
-#tsLive.on{color:#ff6b6b;border-color:#5a2a2e}
 .lcdsm{font:600 12px ui-monospace,Consolas,monospace;color:#ffb000;min-width:64px;text-align:center}
 #decLines{max-height:260px;overflow-y:auto;font-size:12px;line-height:1.45;background:#0b1014;border:1px solid #26313a;border-radius:6px;padding:6px 8px}
 #decLines .ln{margin:0 0 3px}#decLines .tm{color:#5f6d78;font-size:10px;margin-right:5px}
@@ -624,3 +621,12 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 #clocks span{min-width:72px;color:#7d8c99}
 #clocks b{color:#ffd38a;font-size:13px}
 #clocks i{font-style:normal;color:#5f6e7a;font-size:10px}
+
+/* toggle keys with LED bars: scan, bookmark, log, QSL cards, live, record */
+#panel #recBtn.on{color:#ff9a8f}
+#panel #recBtn.on::before{background:#ff3b30;box-shadow:0 0 6px #ff3b30,0 0 2px #ff8f87;animation:recBlink 1s steps(2,start) infinite}
+@keyframes recBlink{to{visibility:hidden}}
+#panel #tsLive.on{color:#ff9a8f}
+#panel #tsLive.on::before{background:#ff4d4d;box-shadow:0 0 6px #ff4d4d}
+#panel #scanBtn.on::before{background:#5dff9d;box-shadow:0 0 6px #5dff9d}
+#panel #bmBtn{min-width:34px}
