@@ -56,6 +56,24 @@ def info(key):
                 'why': d['why'] if d['fail'] else ''}
 
 
+# Before 18 Dec 2026 ~02:05 UTC a bug stopped the Locate test-listen from recording at all, so every
+# receiver it tried was marked "no data". Those marks weren't the receivers' fault: forget them once.
+_BUG_FIXED = 1797577500
+
+
+def _forgive_test_listen_bug():
+    global _dirty
+    with _lock:
+        for d in _load().values():
+            if d.get('why') == 'no data in the Locate test-listen' and d.get('last_fail', 0) < _BUG_FIXED and d['fail']:
+                n = d['streak'] if d['streak'] else 1
+                d['fail'] = max(0, d['fail'] - n); d['streak'] = 0; d['bad_until'] = 0; d['why'] = ''
+                _dirty = True
+
+
+_forgive_test_listen_bug()
+
+
 def bad_keys():
     now = time.time()
     with _lock:

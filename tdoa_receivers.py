@@ -148,7 +148,7 @@ def probe(cands, freq, out, seconds=6):
     """Record a few seconds from each candidate at once; returns {host:port: modulation SNR dB}."""
     os.makedirs(out, exist_ok=True)
     hosts = ','.join('%s:%d' % (r['host'], r['port']) for r in cands)
-    subprocess.run([sys.executable, os.path.abspath(__file__), 'record', '--freq', str(freq), '--rx', hosts,
+    subprocess.run([sys.executable, os.path.join(HERE, 'kiwitdoa.py'), 'record', '--freq', str(freq), '--rx', hosts,
                     '--seconds', str(seconds), '--out', out, '--no-fetch'],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     res = {}
