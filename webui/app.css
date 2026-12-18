@@ -163,7 +163,6 @@ details.manual[open] summary{margin-bottom:8px}
 #health i.g{background:#4cc38a}#health i.y{background:#ffd166}#health i.r{background:#ff5d5d}
 #status{font-size:11px;color:var(--muted);min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status.err{color:#ff9a9d}
-#collapse{position:absolute;left:8px;top:6px;padding:1px 7px;font-size:11px;background:rgba(8,11,14,.75)}
 #wfwrap{height:clamp(182px,calc(30vh + 32px),292px)}
 #vfo{font-size:clamp(26px,2.6vw,40px)}
 /* narrower windows: VFO across the top, meter and audio side by side below */
@@ -676,3 +675,12 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 #msErr{min-height:0;font-size:12px;color:#ffb27a}#msErr:empty{display:none}
 #msCard .msNote{font-size:11px;color:#7d8c99;line-height:1.35}
 #msCard .dim{color:#6f7d89}
+
+/* Scope / Waterfall keys: hide either part of the strip */
+#radio.noScope #spectrum,#radio.noScope #pb{display:none!important}
+#radio.noScope #hoverF{top:2px}
+#radio.noScope #wf{height:calc(100% - 52px)}
+#radio.noScope #wfMsg{inset:52px 0 0 0}
+#radio.noWf #wf,#radio.noWf #wfMsg{display:none!important}
+#radio.noWf #wfwrap{height:auto!important}
+#radio.noWf #pbLine{display:none!important}

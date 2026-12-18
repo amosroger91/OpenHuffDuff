@@ -60,7 +60,9 @@
   });
   h2.ondblclick = () => { delete sz.panel; delete sz.wf; save(); apply(); };
   // the waterfall can be collapsed: then only the map | panel handle makes sense
-  new MutationObserver(() => { h2.style.display = radio.classList.contains('collapsed') ? 'none' : ''; }).observe(radio, {attributes: true});
+  new MutationObserver(() => { const off = radio.classList.contains('collapsed') || radio.classList.contains('noWf');
+    h1.style.display = h2.style.display = off ? 'none' : ''; }).observe(radio, {attributes: true, attributeFilter: ['class']});
+  if (radio.classList.contains('collapsed') || radio.classList.contains('noWf')) h1.style.display = h2.style.display = 'none';
   window.addEventListener('resize', () => { if (!document.body.classList.contains('resizing')) { wfw.style.height = sz.wf ? sz.wf + 'px' : ''; } });
   apply();
 })();

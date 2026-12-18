@@ -57,6 +57,7 @@ $('#step').onchange = e => { st.step = parseFloat(e.target.value); renderVFO(); 
   $('#wfwrap').appendChild(wb);
   const placeWb = () => { const b = $('#bands'); wb.style.top = (b.offsetTop + (b.offsetHeight - wb.offsetHeight) / 2) + 'px'; };
   placeWb(); new ResizeObserver(placeWb).observe($('#wfwrap'));
+  new MutationObserver(() => setTimeout(placeWb, 80)).observe($('#radio'), {attributes: true, attributeFilter: ['class']});
   wb.onchange = () => { if (!wb.value) return; sel.value = wb.value; sel.onchange(); wb.value = ''; wb.blur(); };
   sel.onchange = () => {
     if (!sel.value) return;

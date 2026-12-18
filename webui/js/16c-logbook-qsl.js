@@ -1,6 +1,6 @@
 // ================================================================ e-logbook and QSL card pop-ups
 // The server keeps the log (logbook.py): every callsign the decoders hear, with frequency, mode, time
-// and receiver. 📖 Log opens it over the map as a book; entries are hand-written on lined paper. You can
+// and receiver. Log opens it over the map as a book; entries are hand-written on lined paper. You can
 // write in what the decoder missed and strike out what it got wrong (with Undo). New stations pop up as QSL cards.
 const lb = {open: false, busy: false, view: 'heard', q: '', seen: new Set(), primed: false, t0: Date.now() / 1000, cards: 0, undo: null};
 const lbWrap = document.createElement('div'); lbWrap.id = 'lbWrap';

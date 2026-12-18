@@ -95,6 +95,7 @@ function fitCanvas(c) { const r = c.getBoundingClientRect(), d = devicePixelRati
 // receding behind it (narrower, lower, fainter, bluer), each older trace hidden behind the newer ones.
 const SPEC_DEPTH = 32;
 function drawSpectrum(lo, range) {
+  if ($('#radio').classList.contains('noScope')) return;
   const c = $('#spectrum'), d = fitCanvas(c), g = c.getContext('2d'), W = c.width, H = c.height;
   let bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#020308'); bg.addColorStop(1, '#070b16');
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -171,9 +172,21 @@ function keepInView() {
 $('#zoomIn').onclick = () => zoomBy(1);
 $('#zoomOut').onclick = () => zoomBy(-1);
 $('#wfCenter').onclick = () => { if (audio.live && !wf.live) { rc.wfTries = 0; startWaterfall(audio.gen, {cf: st.freq, zoom: curView().zoom}); } else wfSet(st.freq, curView().zoom); };
-$('#collapse').onclick = () => { $('#radio').classList.toggle('collapsed'); $('#collapse').textContent = $('#radio').classList.contains('collapsed') ? '▸ waterfall' : '▾ waterfall'; setTimeout(() => map.invalidateSize(), 50); };
-// collapsed state keeps the button reachable
-$('#radio').addEventListener('click', e => { if (e.target.id === 'collapse') return; });
+// Scope and Waterfall keys (LED on = shown): each can be hidden on its own; with both hidden the whole
+// strip (scale and band labels too) folds away and the map gets the room. Kept across reloads.
+{
+  const R = $('#radio');
+  const show = {scope: localStorage.getItem('showScope') !== '0', wf: localStorage.getItem('showWf') !== '0'};
+  const apply = () => {
+    R.classList.toggle('noScope', !show.scope); R.classList.toggle('noWf', !show.wf);
+    R.classList.toggle('collapsed', !show.scope && !show.wf);
+    $('#scopeBtn').classList.toggle('on', show.scope); $('#wfBtn').classList.toggle('on', show.wf);
+    setTimeout(() => { try { map.invalidateSize(); drawScale(); drawOverlay(); } catch (e) {} window.dispatchEvent(new Event('resize')); }, 60);
+  };
+  $('#scopeBtn').onclick = () => { show.scope = !show.scope; localStorage.setItem('showScope', show.scope ? '1' : '0'); apply(); };
+  $('#wfBtn').onclick = () => { show.wf = !show.wf; localStorage.setItem('showWf', show.wf ? '1' : '0'); apply(); };
+  apply();
+}
 // mouse: click = tune, drag = pan, wheel = zoom (shift+wheel = tune)
 {
   const area = $('#wfwrap'); let drag = null;

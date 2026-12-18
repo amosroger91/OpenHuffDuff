@@ -111,7 +111,6 @@
       <canvas id="wf" width="1024" height="144"></canvas>
       <div id="pb"></div><div id="pbLine"></div><div id="hoverF"></div>
       <div id="wfMsg">Pick a receiver on the map and press ▶ Listen: its live waterfall appears here.</div>
-      <button id="collapse" title="Hide/show waterfall">▾ waterfall</button>
       <div class="wfctl">
         <button id="zoomOut" title="Zoom out (−)">−</button><span id="zoomTxt">—</span><button id="zoomIn" title="Zoom in (+)">+</button>
         <button id="wfCenter" title="Centre on the tuned frequency">⌖</button>
@@ -155,9 +154,11 @@
           <select id="scanDwell" title="How long to stay on each signal"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="60">1 min</option></select>
           <button id="autoMode" class="tbtn" title="Look at the signal and pick the mode it most likely is">Auto mode</button>
           <button id="bmBtn" class="key" title="Bookmark this frequency (b)">☆</button>
-          <button id="logBtn" class="key" title="E-logbook: every callsign heard, with frequency, mode, time and receiver (l)">📖 Log</button>
+          <button id="logBtn" class="key" title="E-logbook: every callsign heard, with frequency, mode, time and receiver (l)">Log</button>
           <button id="convBtn" class="key" title="Conversation book: everything said on a channel, written out by speaker (c)">Transcript</button>
           <button id="qslBtn" class="key on" title="Pop up a QSL card for each new station logged (on by default)">QSL cards</button>
+          <button id="scopeBtn" class="key on" title="Show or hide the spectrum scope above the waterfall">Scope</button>
+          <button id="wfBtn" class="key on" title="Show or hide the waterfall">Waterfall</button>
         </div>
         <div class="ctlrow tape" id="tsRow"><span class="tapeLbl">TIME SHIFT</span>
           <button id="tsBack" class="tbtn" title="Back 10 s">⏪</button>
