@@ -576,3 +576,82 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 #lbConfirm.on{display:block}
 #lbConfirm .ink{margin-left:8px}
 .book #lbConfirm .ink.warn{color:#fff;background:#a3262d;border-color:#a3262d}
+
+/* ================= the log book, take two: a real two-page spread ================================
+   Closed, only the right half (the front cover) shows, centred. Opening swings the cover 180° about the
+   spine in the middle; the book slides over so the spread is centred and the left page appears under the
+   swinging cover. The inside of the cover is ruled paper like the left page, so when it lands it hands
+   over to the page itself. */
+#logbook{translate:-25% 0;transition:translate 1.05s cubic-bezier(.55,.06,.3,1)}
+#logbook.opened{translate:0 0}
+@keyframes bookIn{from{opacity:0;transform:translate(-50%,-30%) rotateX(28deg) rotateZ(-3deg) scale(.82)}
+  60%{opacity:1}to{opacity:1;transform:translate(-50%,-50%) rotateX(0) rotateZ(0) scale(1)}}
+@keyframes bookOut{to{opacity:0;transform:translate(-50%,-34%) rotateX(24deg) rotateZ(2deg) scale(.84)}}
+.bookPages{overflow:visible;border-radius:3px;clip-path:inset(-30px -40px -50px 50%);
+  transition:clip-path 1.05s cubic-bezier(.55,.06,.3,1);
+  background:
+    /* gutter: the pages curve down into the binding */
+    linear-gradient(90deg,transparent calc(50% - 90px),rgba(70,45,15,.07) calc(50% - 40px),rgba(60,38,12,.22) calc(50% - 10px),
+      rgba(35,20,6,.48) calc(50% - 1px),rgba(20,10,3,.6) 50%,rgba(35,20,6,.48) calc(50% + 1px),rgba(60,38,12,.22) calc(50% + 10px),
+      rgba(70,45,15,.07) calc(50% + 40px),transparent calc(50% + 90px)),
+    /* the outer edges of each page bow up and catch a little light, then darken at the cut edge */
+    linear-gradient(90deg,rgba(60,40,15,.22) 0,rgba(255,250,235,.25) 14px,transparent 60px,transparent calc(100% - 60px),rgba(255,250,235,.25) calc(100% - 14px),rgba(60,40,15,.22) 100%),
+    /* age: warmer, darker corners */
+    radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(150,105,40,.18) 100%),
+    /* paper grain */
+    repeating-linear-gradient(17deg,rgba(120,90,40,.025) 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(-23deg,rgba(255,255,255,.04) 0 1px,transparent 1px 4px),
+    #f2e8cf;
+  box-shadow:
+    /* page block: the stacked edges of the leaves, right, left and bottom */
+    3px 1px 0 #e6dbbd,5px 2px 0 #f3ebd6,7px 3px 0 #d9cba6,9px 4px 0 #efe5cc,11px 5px 0 #d2c39c,
+    -3px 1px 0 #e6dbbd,-5px 2px 0 #f3ebd6,-7px 3px 0 #d9cba6,-9px 4px 0 #efe5cc,-11px 5px 0 #d2c39c,
+    /* the boards of the back cover, peeking out all round */
+    0 0 0 13px #5c2219,0 0 0 14px #2c0e0a,0 3px 0 15px #24090a,
+    /* cast shadow on the desk */
+    0 30px 60px rgba(0,0,0,.65),0 8px 18px rgba(0,0,0,.45)}
+#logbook.opened .bookPages{clip-path:inset(-30px -40px -50px -40px)}
+/* the stitching in the fold */
+.bookPages::after{content:"";position:absolute;left:calc(50% - 1px);top:18px;bottom:18px;width:2px;z-index:3;pointer-events:none;
+  background:repeating-linear-gradient(180deg,rgba(235,225,200,.9) 0 9px,transparent 9px 22px);opacity:.55;mix-blend-mode:screen}
+/* a second red margin on the right-hand page */
+.pageHead::after{content:"";position:absolute;left:calc(50% + 24px);top:0;bottom:-2000px;width:0;pointer-events:none}
+/* ribbon marker: its tail hangs out of the bottom of the book */
+#logbook::after{content:"";position:absolute;left:calc(50% + 70px);top:calc(100% - 4px);width:14px;height:58px;z-index:4;pointer-events:none;transform:rotate(4deg);transform-origin:top center;
+  background:linear-gradient(90deg,#6e0f15,#a51c24 40%,#c22a31 55%,#7d1218);
+  clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 12px),0 100%);
+  box-shadow:2px 0 3px rgba(0,0,0,.3);filter:drop-shadow(1px 2px 1px rgba(0,0,0,.35))}
+/* the front cover covers the right half only, hinged at the spine in the middle */
+.bookCover{inset:-14px -14px -14px 50%;transition:transform 1.05s cubic-bezier(.55,.06,.3,1),opacity .1s}
+#logbook.opened .bookCover{transform:rotateY(-180deg);opacity:0;transition:transform 1.05s cubic-bezier(.55,.06,.3,1),opacity .25s .95s}
+.coverFront,.coverBack{border-radius:2px 10px 10px 2px}
+.coverFront{
+  background:
+    /* spine hinge: a groove pressed into the board */
+    linear-gradient(90deg,rgba(0,0,0,.55) 0,rgba(0,0,0,.2) 10px,rgba(255,220,180,.08) 16px,rgba(0,0,0,.35) 22px,transparent 34px),
+    /* leather: light from the top left, mottled grain */
+    radial-gradient(ellipse at 30% 20%,rgba(255,225,190,.16),transparent 55%),
+    radial-gradient(circle at 70% 80%,rgba(0,0,0,.25),transparent 60%),
+    repeating-radial-gradient(circle at 23% 37%,rgba(0,0,0,.06) 0 1px,transparent 1px 3px),
+    repeating-radial-gradient(circle at 71% 63%,rgba(255,255,255,.025) 0 1px,transparent 1px 4px),
+    #6a2419;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.5),inset 0 0 50px rgba(0,0,0,.55),inset 0 2px 2px rgba(255,220,190,.15),
+    /* board thickness on the open edge */
+    4px 3px 0 #3e130e,6px 6px 18px rgba(0,0,0,.55)}
+/* stitched border and brass corner caps */
+.coverFront::before{content:"";position:absolute;inset:14px 14px 14px 30px;border:2px dashed rgba(230,196,140,.45);border-radius:4px;pointer-events:none}
+.coverFront::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:
+    linear-gradient(225deg,#c9a35a 0,#8a6a2c 22px,#5a4319 30px,transparent 31px) top right/46px 46px no-repeat,
+    linear-gradient(315deg,#c9a35a 0,#8a6a2c 22px,#5a4319 30px,transparent 31px) bottom right/46px 46px no-repeat}
+.coverFrame{border-color:rgba(222,184,105,.8);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.35)}
+.coverTitle,.coverSub,.coverNo{text-shadow:0 1px 0 rgba(0,0,0,.7),0 -1px 0 rgba(255,230,170,.18)}
+/* the inside of the cover: the same ruled paper as the left page, so the landing is seamless */
+.coverBack{background:
+    linear-gradient(270deg,rgba(35,20,6,.45) 0,rgba(60,38,12,.2) 12px,transparent 70px),
+    repeating-linear-gradient(180deg,transparent 0,transparent 27px,rgba(70,110,190,.32) 27px,rgba(70,110,190,.32) 28px),
+    #f2e8cf;
+  box-shadow:inset 0 0 40px rgba(150,105,40,.25)}
+/* while the cover swings, a shadow sweeps over the right-hand page */
+#logbook .bookPages > *{transition:filter .6s}
+#logbook.shown:not(.opened) #lbBody,#logbook.shown:not(.opened) .pageHead,#logbook.shown:not(.opened) #lbFoot{filter:brightness(.82)}

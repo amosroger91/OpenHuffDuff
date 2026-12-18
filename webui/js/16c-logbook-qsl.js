@@ -48,12 +48,12 @@ function lbToggle(open = !lb.open) {
   const b = $('#logbook'); lb.open = open; lb.busy = true; $('#logBtn').classList.toggle('on', open);
   if (open) {
     lbPlace(); lbLoad(); b.className = 'book shown';
-    requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('opened')));
-    setTimeout(() => { lb.busy = false; $('#lbQ').focus(); }, 1100);
+    setTimeout(() => b.classList.add('opened'), 480);                // lands closed, then the cover opens
+    setTimeout(() => { lb.busy = false; $('#lbQ').focus(); }, 1600);
   } else {
-    lbForm(false); b.classList.remove('opened');
-    setTimeout(() => { b.classList.add('leaving'); }, 750);
-    setTimeout(() => { b.className = 'book'; lb.busy = false; }, 1150);
+    lbForm(false); b.classList.remove('opened');                     // cover swings shut, book slides back
+    setTimeout(() => { b.classList.add('leaving'); }, 1150);         // then the closed book is put away
+    setTimeout(() => { b.className = 'book'; lb.busy = false; }, 1600);
   }
 }
 $('#logBtn').onclick = () => lbToggle();
