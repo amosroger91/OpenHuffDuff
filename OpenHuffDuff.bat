@@ -13,11 +13,11 @@ if not exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" -m pip install --upgrade pip >nul
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt || (pause & exit /b 1)
   echo.
-  echo Optional: speech to text needs a large extra download. To add it later run:
-  echo   .venv\Scripts\python.exe -m pip install -r requirements-speech.txt
-  echo Optional: the local AI behind the "What is it" button:
-  echo   powershell -ExecutionPolicy Bypass -File tools\install-ai.ps1
-  echo See docs\DEPENDENCIES.md for everything optional.
+)
+if not exist ".venv\deps-installed" (
+  echo Installing the decoders, speech to text and local AI. This runs once and can take a while...
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-deps.ps1
+  echo done> ".venv\deps-installed"
   echo.
 )
 ".venv\Scripts\python.exe" webui_server.py --open

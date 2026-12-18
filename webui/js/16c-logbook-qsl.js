@@ -80,7 +80,7 @@ function lbForm(show) {
       <label>Date / UTC<input id="lfAt" type="datetime-local" step="60" value="${iso.slice(0, 16)}"></label>
       <label>Call<input id="lfCall" placeholder="W1AW" autocomplete="off" spellcheck="false"></label>
       <label>kHz<input id="lfFreq" type="number" step="0.01" value="${st.freq.toFixed(2)}"></label>
-      <label>Mode<select id="lfMode">${['am', 'usb', 'lsb', 'cw', 'nbfm', 'ft8', 'ft4', 'rtty', 'psk31', 'js8', 'other'].map(m => `<option ${m === st.mode ? 'selected' : ''}>${m.toUpperCase()}</option>`).join('')}</select></label>
+      <label>Mode<select id="lfMode">${['am', 'usb', 'lsb', 'cw', 'nbfm', 'ft8', 'ft4', 'wspr', 'rtty', 'psk31', 'js8', 'other'].map(m => `<option ${m === st.mode ? 'selected' : ''}>${m.toUpperCase()}</option>`).join('')}</select></label>
       <label class="wide">Receiver<input id="lfRx" value="${esc(st.rx ? st.rx.name.replace(/\s*\(.*?\)/g, '').slice(0, 60) : '')}" placeholder="(none)" data-host="${esc(st.rx ? st.rx.host : '')}"></label></div>
     <div class="fRow"><label class="wide">Notes<input id="lfNote" placeholder="what you heard: name, QTH, report, words…"></label>
       <button class="ink" id="lfSave">Write it in</button><button class="ink" id="lfCancel">Cancel</button><span id="lfErr"></span></div>`;
@@ -197,7 +197,7 @@ function qsl(e) {
     <div class="qslWhere">${esc(where || 'Location unknown')}${e.grid ? ` · Grid ${esc(e.grid)}` : ''}</div>
     <div class="qslTo">Radio <b>OPENHUFFDUFF</b> confirms reception of your signal</div>
     <table class="qslGrid"><tr><th>DATE</th><th>UTC</th><th>MHz</th><th>MODE</th><th>RST</th></tr>
-      <tr><td>${day}</td><td>${hm}</td><td>${(e.freq / 1000).toFixed(3)}</td><td>${esc((e.kind === 'ft8' || e.kind === 'rtty' ? e.kind : e.mode || '').toUpperCase())}</td><td>${e.kind === 'cw' ? '5x9' : '5x'}</td></tr></table>
+      <tr><td>${day}</td><td>${hm}</td><td>${(e.freq / 1000).toFixed(3)}</td><td>${esc((['ft8', 'ft4', 'wspr', 'psk31', 'rtty'].includes(e.kind) ? e.kind : e.mode || '').toUpperCase())}</td><td>${e.kind === 'cw' ? '5x9' : '5x'}</td></tr></table>
     <div class="qslVia">Heard via ${esc(rxShort(e))}${e.band ? ` · ${esc(e.band)}` : ''}</div>
     ${(e.heard || [])[0] ? `<div class="qslHeard">“${esc(e.heard[0].slice(0, 90))}”</div>` : ''}
     <div class="qslStamp">LOGGED<small>${esc(day)}</small></div>

@@ -188,7 +188,7 @@ details.manual[open] summary{margin-bottom:8px}
 #decLines .ln{margin:0 0 3px}#decLines .tm{color:#5f6d78;font-size:10px;margin-right:5px}
 #decLines .orig{color:#6f7d88;font-size:11px;font-style:italic;margin:1px 0 0 2px}
 #decLines .cw{font-family:ui-monospace,Consolas,monospace;color:#ffd166}
-#decLines .rtty,#decLines .ft8{font-family:ui-monospace,Consolas,monospace;color:#8fd3ff}
+#decLines .rtty,#decLines .ft8,#decLines .ft4,#decLines .wspr,#decLines .psk31{font-family:ui-monospace,Consolas,monospace;color:#8fd3ff}
 #decLines .tune{color:#5f6d78;font-size:10px;text-align:center;border-top:1px dashed #26313a;margin:5px 0 3px;padding-top:2px}
 .call{color:#7fd1ff;font-weight:700;cursor:pointer}
 #decState{font-size:11px;color:var(--muted);margin:4px 0}

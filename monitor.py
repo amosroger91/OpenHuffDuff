@@ -46,6 +46,21 @@ try:
 except Exception:
     LANGS = {}
 
+class _Idle:
+    """A digital channel without a decoder here: keeps speech-to-text off it."""
+    def __init__(self, kind):
+        self.kind = kind
+
+    def feed(self, x):
+        pass
+
+
+def looks_like_tones(text):
+    """Whisper on data tones writes things like 'Ooooooooo' or 'eeeeeee': long runs of one letter."""
+    t = re.sub(r'\W', '', text.lower())
+    return bool(t) and (re.search(r'(.)\1{5,}', t) is not None or len(set(t)) <= 2 < len(t))
+
+
 # Whisper hallucinates these on noise/music
 JUNK = re.compile(r"^(thank you\.?|thanks for watching!?|you|\.+|bye\.?|music|\[.*\]|\(.*\))$", re.I)
 PROMPT = ('Amateur radio contact. Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike '
@@ -96,14 +111,14 @@ class _Whisper:
                                             condition_on_previous_text=False, no_speech_threshold=0.6,
                                             log_prob_threshold=-1.0, compression_ratio_threshold=2.4,
                                             without_timestamps=quick, initial_prompt=PROMPT if lang == 'en' else None)
-            segs = [s for s in segs if s.no_speech_prob < 0.6 and s.avg_logprob > -1.1 and not JUNK.match(s.text.strip())]
+            segs = [s for s in segs if s.no_speech_prob < 0.6 and s.avg_logprob > -1.1 and not JUNK.match(s.text.strip()) and not looks_like_tones(s.text)]
             return ' '.join(s.text.strip() for s in segs).strip()
         kw = dict(fp16=self.device == 'cuda', temperature=0.0, condition_on_previous_text=False,
                   no_speech_threshold=0.6, logprob_threshold=-1.0, compression_ratio_threshold=2.4,
                   without_timestamps=quick)
         r = self.model.transcribe(a, language=lang, task=task, initial_prompt=PROMPT if lang == 'en' else None, **kw)
         segs = [s for s in r.get('segments', []) if s.get('no_speech_prob', 0) < 0.6
-                and s.get('avg_logprob', 0) > -1.1 and not JUNK.match(s['text'].strip())]
+                and s.get('avg_logprob', 0) > -1.1 and not JUNK.match(s["text"].strip()) and not looks_like_tones(s["text"])]
         return ' '.join(s['text'].strip() for s in segs).strip()
 
     def _load(self):
@@ -501,10 +516,21 @@ class Monitor:
                     self._cw = _MultiMorse(self, self.fs)
                 self._cw.feed(x)
             return
-        if self.mode in ('usb', 'lsb') and digimodes.is_ft8(self.freq):
-            if self._ft8 is None:                    # an FT8 channel: no speech here
-                self._ft8 = digimodes.Ft8(self, self.fs)
-            self._ft8.feed(x)
+        ch = digimodes.channel(self.freq, self.mode)
+        if ch:                                       # a digital-mode channel: decode it, no speech-to-text
+            y, dial = digimodes.to_usb(x, self.fs, self.freq, self.mode)
+            if self._ft8 is None or getattr(self._ft8, 'kind', None) != ch['kind']:
+                k = ch['kind']
+                if k in ('ft8', 'ft4', 'wspr'):
+                    self._ft8 = digimodes.Ft8(self, self.fs, k, dial)
+                elif k == 'psk31':
+                    self._ft8 = digimodes.Psk31(self, self.fs)
+                    self._ft8.kind = 'psk31'
+                else:
+                    self._ft8 = _Idle(k)
+                    self.state['digi'] = '%s · %s' % (k, {'js8': 'JS8Call messages need the JS8Call program; no speech-to-text on this channel',
+                                                          'sstv': 'slow-scan TV pictures (not decoded); no speech-to-text on this channel'}.get(k, 'not decoded'))
+            self._ft8.feed(y)
             return
         if self.mode in ('usb', 'lsb') and self.cw_on:
             if self._rtty is None:
@@ -522,7 +548,7 @@ class Monitor:
 
     def add_line(self, kind, text, t0, **kw):
         calls = []
-        if kind in ('cw', 'rtty', 'ft8'):
+        if kind in ('cw', 'rtty', 'ft8', 'ft4', 'wspr', 'psk31'):
             calls = callsigns.from_morse(text)
         elif kind == 'voice':
             calls = callsigns.from_speech(text)

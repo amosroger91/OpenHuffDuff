@@ -11,7 +11,7 @@ up() { curl -s -m 3 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; }
 echo "OpenHuffDuff local AI setup"
 if ! command -v ollama >/dev/null 2>&1; then
   echo "Ollama is not installed. It is a free, open-source program that runs AI models locally."
-  printf "Install Ollama now? [Y/n] "; read -r a
+  if [ -n "$OHD_YES" ]; then a=y; else printf "Install Ollama now? [Y/n] "; read -r a; fi
   case "$a" in [Nn]*) echo "Skipped. Get it later from https://ollama.com/download"; exit 1;; esac
   case "$(uname -s)" in
     Darwin)

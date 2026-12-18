@@ -69,7 +69,8 @@ around the world, and anyone with a browser can use it.
 - **Live decoding, all the time.** Whatever you're listening to is decoded on your own machine and shown
   right in the frequency display: speech written out **as it's spoken** (Whisper, under a second behind
   on a GPU) and **translated to English** when it's another language; Morse from up to three stations at
-  once; RTTY teletype; and FT8 if WSJT-X is installed. Callsigns are picked out of all of it (including
+  once; RTTY teletype; PSK31; and FT8, FT4 and WSPR through WSJT-X's decoders. On a digital-mode channel
+  speech-to-text switches off by itself and the right decoder runs instead. Callsigns are picked out of all of it (including
   spoken phonetics like "whiskey one alpha whiskey"), looked up, linked to QRZ / FCC / HamQTH / PSK Reporter,
   and put on the map.
 - **E-logbook and QSL cards.** Every callsign heard is logged with time, frequency, band, mode and the
@@ -148,13 +149,15 @@ The page is at http://localhost:8090/ (the next free port if 8090 is taken). The
 connections from your own computer. Changes to the helper modules load into the running server without a
 restart, so streams keep playing.
 
-Optional extras:
+Optional extras. **The launchers install all of these by themselves on first start** (WSJT-X and FFmpeg
+with winget on Windows, brew/apt on macOS/Linux; speech with pip; the local AI with Ollama). To add
+whatever is missing later, run `tools\install-deps.ps1` (Windows) or `tools/install-deps.sh`:
 
 | For | Install |
 |---|---|
 | MP3 recording | [ffmpeg](https://ffmpeg.org/) on your PATH |
 | Speech-to-text and translation | `pip install -r requirements-speech.txt` (openai-whisper plus faster-whisper, about 2× quicker; a CUDA build of PyTorch makes it fast; it falls back to a smaller model on CPU) |
-| FT8 decoding | [WSJT-X](https://wsjt.sourceforge.io/) installed (its `jt9` decoder is found on the PATH or in the usual install folders) |
+| FT8, FT4 and WSPR decoding | [WSJT-X](https://wsjt.sourceforge.io/) installed (its `jt9` and `wsprd` decoders are found on the PATH or in the usual install folders) |
 | **What is it?** AI verdict | [Ollama](https://ollama.com) and a small model: run `tools\install-ai.ps1` (Windows) or `tools/install-ai.sh` (macOS/Linux); it installs Ollama and picks a model for your graphics card |
 
 Everything optional, what it's for, sizes, and the online services used: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
@@ -218,7 +221,7 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 ![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
-Every callsign the decoders pick out (speech, Morse, RTTY, FT8) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode, decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
+Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode, decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
 - **📖 Log** (or the `l` key) opens the logbook over the map as a leather-bound book: the cover swings open on its spine to hand-written entries on ruled paper, and swings shut again when you close it. **Heard** lists every observation; **Stations** groups them by callsign with bands, modes and receivers. Click a row for the words heard, lookup links (QRZ, FCC, HamQTH, PSK Reporter) and *Show on map*; click a frequency to tune there.
 - **✎ Write entry** (or `n` with the book open) writes in a station the decoders missed: call, frequency, mode, UTC time, receiver and notes, filled in from what you're tuned to. Hand-written entries are marked ✎.
@@ -381,8 +384,18 @@ on the waterfall in CW mode snaps to 10 Hz and puts that trace in the middle of 
   their own tones.
 - **RTTY** is decoded in USB/LSB alongside speech: amateur 170 Hz / 45.45 baud and the 450 Hz / 50 baud used
   by weather services (DWD), found automatically from the tone pair.
-- **FT8** on the standard FT8 dial frequencies (7074, 14074 kHz, …) is decoded slot by slot with WSJT-X's
-  `jt9`, if WSJT-X is installed; otherwise the display says it's needed.
+- **Digital-mode channels are recognised from where you're tuned**, not only the exact dial: if the
+  receiver's passband sits on a published FT8, FT4, WSPR, JS8Call, PSK31 or SSTV channel, speech-to-text is
+  switched off there (it only turned data tones into "Oooooo…") and the matching decoder runs. LSB audio is
+  mirrored back to USB first, so digital signals decode on either sideband.
+  - **FT8** (15 s slots) and **FT4** (7.5 s) are decoded with WSJT-X's `jt9`, **WSPR** (2-minute cycles)
+    with `wsprd`. Tested with WSJT-X's own `ft8sim` signal at −12 dB, through USB and through LSB.
+  - **PSK31** is decoded by OpenHuffDuff itself: it finds up to three narrow carriers, follows each one's
+    frequency and timing, and turns phase reversals into Varicode text. On test signals it decodes
+    cleanly at 15 dB and with the odd wrong letter at 8 dB, and stays silent on noise.
+  - **JS8Call** and **SSTV** aren't decoded (they need their own programs); the display says so and leaves
+    speech-to-text off.
+- Speech-to-text also drops output that is just one letter repeated, which is what data tones produce.
 - Tested live: 40 m SSB voice transcribed; 40 m CW decoded "CQ DE WE6M WE6M WE6M K" at 14 WPM, WE6M placed
   in San Mateo, CA.
 
@@ -634,7 +647,7 @@ error is more than 20 % worse than `tests/known_baseline.json` (`OHD_KNOWN_RUNS=
 | `kiwitdoa.py` | solver and command line (`list`, `record`, `solve`, `simulate`) |
 | `tdoa_geo.py`, `tdoa_receivers.py`, `tdoa_io.py`, `tdoa_corr.py` | geometry, receiver choice, KiwiSDR WAV/timing, correlation and WWV ticks |
 | `ionosphere.py` | ionosonde snapshots (KC2G/GIRO) for the skywave model |
-| `monitor.py`, `digimodes.py`, `callsigns.py` | speech/Morse/RTTY/FT8 decoding, callsign lookup |
+| `monitor.py`, `digimodes.py`, `callsigns.py` | speech/Morse/RTTY/PSK31/FT8/FT4/WSPR decoding, callsign lookup |
 | `rxhealth.py`, `knownlog.py` | which receivers work, the known-site accuracy log |
 | `stations.py`, `bandplan.py`, `propagation.py`, `infra.py` | schedules, band plan, propagation and map layers |
 

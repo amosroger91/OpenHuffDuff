@@ -24,7 +24,9 @@ packages on first run, then start the server and open the page.
 | Speech-to-text and translation | Whisper (openai-whisper, faster-whisper) | `pip install -r requirements-speech.txt` | ~2–4 GB with PyTorch |
 | Fast speech on NVIDIA cards | CUDA 12 cuBLAS (`nvidia-cublas-cu12`, in the same file) | as above | ~500 MB |
 | MP3 recording | [ffmpeg](https://ffmpeg.org/download.html) on the PATH | Windows: `winget install Gyan.FFmpeg`; macOS: `brew install ffmpeg`; Linux: your package manager | ~100 MB |
-| FT8 decoding | [WSJT-X](https://wsjt.sourceforge.io/) (its `jt9` program) | install WSJT-X normally | ~100 MB |
+| FT8, FT4 and WSPR decoding | [WSJT-X](https://wsjt.sourceforge.io/) (its `jt9` and `wsprd` programs) | Windows: `winget install JoeTaylor.WSJT-X`; macOS: `brew install --cask wsjtx`; Linux: `apt install wsjtx` | ~100 MB |
+
+**All of the above install automatically** the first time you run `OpenHuffDuff.bat` or `start.sh`, through `tools/install-deps.ps1` / `tools/install-deps.sh` (each skips what's already there; options `-NoAI -NoSpeech` / `--no-ai --no-speech`). Run it again any time to add what failed.
 
 ### The local AI ("What is it?")
 
