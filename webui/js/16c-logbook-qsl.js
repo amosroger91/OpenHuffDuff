@@ -143,7 +143,7 @@ async function lbLoad(rebuild) {
   lbLinks();
   const d = await fetch(`/api/logbook?view=${lb.view}&q=${encodeURIComponent(lb.q)}`).then(r => r.json()).catch(() => null);
   const g = lbGeom();
-  lb.info = {};
+  lb.info = {}; lb.pinData = {};
   let head, rows, title;
   if (!d) { head = ''; rows = []; title = "Couldn't open the log."; }
   else if (lb.view === 'stations') {
@@ -151,8 +151,10 @@ async function lbLoad(rebuild) {
     title = `${S.length} station${S.length === 1 ? '' : 's'} heard`;
     head = '<tr><th>Call</th><th>Location</th><th>Heard</th><th>Bands</th><th>Modes</th><th>First</th><th>Last</th><th>Receivers</th></tr>';
     lb.rowT = null;
+    for (const s of S) if (s.lat != null) lb.pinData[s.call] = {call: s.call, lat: s.lat, lon: s.lon, where: [s.city, s.country].filter(Boolean).join(', '),
+      rx: st.rx ? {lat: st.rx.lat, lon: st.rx.lon, name: (st.rx.name || '').replace(/\s*\(.*$/, '').slice(0, 40)} : null};
     rows = S.map(s => {
-      lb.info[s.call] = `<div class="clinks">${callLinks({call: s.call, loc: {uls: s.uls, lic: s.lic}})}${s.lat != null ? `<button class="ink" data-fly="${s.lat},${s.lon}">Show on map</button>` : ''}</div>`;
+      lb.info[s.call] = `<div class="clinks">${callLinks({call: s.call, loc: {uls: s.uls, lic: s.lic}})}${s.lat != null ? `<button class="ink" data-pin="${esc(s.call)}">📌 Show on map</button>` : ''}</div>`;
       return `<tr data-call="${esc(s.call)}" data-k="${esc(s.call)}"><td class="c">${esc(s.call)}</td><td>${esc([s.city, s.country].filter(Boolean).join(', ') || '—')}${s.grid ? ` <span class="dim">${esc(s.grid)}</span>` : ''}</td>
         <td>${s.count}×</td><td>${esc(s.bands.join(' '))}</td><td>${esc(s.modes.join(', '))}</td><td>${utc(s.first, 1)}</td><td>${ago(s.last)}</td><td class="r">${esc(s.receivers.map(r => r.replace(/\s*\(.*$/, '').slice(0, 26)).join(', '))}</td></tr>`;
     });
@@ -161,9 +163,14 @@ async function lbLoad(rebuild) {
     title = `${E.length} entr${E.length === 1 ? 'y' : 'ies'}`;
     head = '<tr><th>UTC</th><th>Call</th><th>kHz</th><th>Band</th><th>Mode</th><th>×</th><th>Location</th><th>Receiver</th><th></th></tr>';
     lb.rowT = E.map(e => e.first);
+    for (const e of E) if (e.lat != null) {
+      const rx = RX.find(r => r.host === e.rx_host);
+      lb.pinData[e.id] = {call: e.call, lat: e.lat, lon: e.lon, where: [e.city, e.country].filter(Boolean).join(', '), freq: e.freq,
+                          rx: rx ? {lat: rx.lat, lon: rx.lon, name: (e.rx_name || rx.name || '').replace(/\s*\(.*$/, '').slice(0, 40)} : null};
+    }
     rows = E.map(e => {
       lb.info[e.id] = `<div class="dHead"><b>${esc(e.call)}</b> · ${fmtF(e.freq)} · ${esc(e.op_mode || '')}</div>${(e.heard || []).map(h => `<div class="heard">“${esc(h)}”</div>`).join('')}
-        <div class="clinks">${callLinks({call: e.call, loc: {uls: e.uls, lic: e.lic}})}${e.lat != null ? `<button class="ink" data-fly="${e.lat},${e.lon}">Show on map</button>` : ''}</div>`;
+        <div class="clinks">${callLinks({call: e.call, loc: {uls: e.uls, lic: e.lic}})}${e.lat != null ? `<button class="ink" data-pin="${esc(e.id)}">📌 Show on map</button>` : ''}</div>`;
       return `<tr data-call="${esc(e.call)}" data-id="${esc(e.id)}" data-k="${esc(e.id)}" class="${e.id === lb.fresh ? 'fresh' : ''}${e.manual ? ' manual' : ''}"><td class="t" title="${utc(e.first, 1)}${e.last - e.first > 60 ? ' – ' + utc(e.last) : ''} UTC">${utc(e.first)}</td><td class="c">${esc(e.call)}</td>
         <td><a class="tune" data-f="${e.freq}" data-m="${esc(e.mode || '')}" title="${fmtF(e.freq)}: tune here">${(+e.freq).toFixed(1)}</a></td><td>${esc(e.band || '')}</td>
         <td>${esc(e.op_mode || (e.mode || '').toUpperCase())}${e.kind === 'manual' ? ' <span class="dim">✎</span>' : ''}</td><td>${e.count}</td>
@@ -243,8 +250,9 @@ $('#lbStage').addEventListener('click', e => {
   if (tr) lbDetail(tr, e);
 });
 $('#lbDetail').addEventListener('click', e => {
-  const f = e.target.closest('[data-fly]');
-  if (f) { const [a, b] = f.dataset.fly.split(','); lbToggle(false); map.flyTo([+a, +b], 6); }
+  const f = e.target.closest('[data-pin]');
+  if (f && lb.pinData[f.dataset.pin]) { const p = lb.pinData[f.dataset.pin]; pinCall(p); lbToggle(false);
+    if (p.rx) map.flyToBounds(L.latLngBounds([[p.lat, p.lon], [p.rx.lat, p.rx.lon]]).pad(0.3), {maxZoom: 6}); else map.flyTo([p.lat, p.lon], 6); }
 });
 
 // ---------------- new entries pop up as QSL cards

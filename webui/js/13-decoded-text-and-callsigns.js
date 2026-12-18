@@ -89,17 +89,58 @@ function renderCalls() {
     return `<div class="c"><span class="call" data-call="${esc(c.call)}">${esc(c.call)}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(l.precision || '')}">${esc(where)}<span class="hint">${km}</span></span>
       <span class="hint">${c.count}× · ${c.freq ? c.freq.toFixed(1) : ''}</span><div class="clinks">${callLinks(c)}${l.lic ? `<span class="hint">${esc(l.lic)} licence</span>` : ''}</div></div>`;
   }).join('') : '<p class="hint" style="margin:0">None yet. A callsign in the text is looked up and put on the map.</p>';
+  drawRecentCalls();
+}
+// On the map, a heard station shows for 2 minutes after it was last heard (the log keeps it for good);
+// pinned stations (📌, or Show on map in the log book) stay until you remove them.
+const CALL_SHOW_S = 120;
+function drawRecentCalls() {
   callsLayer.clearLayers();
+  const now = Date.now() / 1000;
   for (const c of dec.calls) {
     const l = c.loc; if (!l || l.lat == null) continue;
+    if (pins.has(c.call) || now - (c.last || now) > CALL_SHOW_S) continue;
     const col = l.how === 'country' ? '#9aa7b2' : '#7fd1ff';
     const path = st.rx ? gcPath(st.rx, l) : null, end = path ? path[path.length - 1] : [l.lat, l.lon];
     L.circleMarker(end, {radius: l.how === 'country' ? 5 : 7, color: '#0b0f13', weight: 1.5, fillColor: col, fillOpacity: 0.95})
-      .bindPopup(`<b>${esc(c.call)}</b> · ${esc([l.name, l.city, l.country].filter(Boolean).join(', '))}<br><span class="hint">${esc(l.precision)} · heard ${c.count}× on ${c.freq.toFixed(2)} kHz</span><div class="clinks">${callLinks(c)}</div>`).addTo(callsLayer);
+      .bindPopup(`<b>${esc(c.call)}</b> · ${esc([l.name, l.city, l.country].filter(Boolean).join(', '))}<br><span class="hint">${esc(l.precision)} · heard ${c.count}× on ${c.freq.toFixed(2)} kHz · fades 2 min after last heard</span><div class="clinks">${callLinks(c)}<a class="clink" data-pincall="${esc(c.call)}">📌 Keep on map</a></div>`).addTo(callsLayer);
     L.marker(end, {icon: L.divIcon({className: '', html: `<div style="color:${col};font:700 11px system-ui;text-shadow:0 0 3px #000;white-space:nowrap;transform:translate(8px,-6px)">${esc(c.call)}</div>`, iconSize: [0, 0]}), interactive: false}).addTo(callsLayer);
     if (path) L.polyline(path, {color: col, weight: 1.2, opacity: 0.6, dashArray: '2 5', interactive: false}).addTo(callsLayer);
   }
 }
+setInterval(drawRecentCalls, 10000);
+
+// ---- pinned stations: a permanent line from the receiver that heard them, until removed
+const pinLayer = L.layerGroup().addTo(map);
+const pins = new Map(JSON.parse(localStorage.getItem('callPins') || '[]'));
+function pinsSave() { localStorage.setItem('callPins', JSON.stringify([...pins])); }
+function pinCall(p) {             // p: {call, lat, lon, where, freq, rx: {lat, lon, name} | null}
+  pins.set(p.call, p); pinsSave(); drawPins(); drawRecentCalls();
+}
+function unpinCall(call) { pins.delete(call); pinsSave(); drawPins(); drawRecentCalls(); map.closePopup(); }
+function drawPins() {
+  pinLayer.clearLayers();
+  for (const p of pins.values()) {
+    const path = p.rx && p.rx.lat != null ? gcPath(p.rx, p) : null, end = path ? path[path.length - 1] : [p.lat, p.lon];
+    if (path) L.polyline(path, {color: '#7fd1ff', weight: 1.6, opacity: 0.8, dashArray: '2 5', interactive: false}).addTo(pinLayer);
+    L.circleMarker(end, {radius: 7, color: '#0b0f13', weight: 1.5, fillColor: '#7fd1ff', fillOpacity: 0.95})
+      .bindPopup(`<b>📌 ${esc(p.call)}</b> · ${esc(p.where || '')}<br><span class="hint">${p.freq ? (+p.freq).toFixed(1) + ' kHz' : ''}${p.rx && p.rx.name ? ' · heard via ' + esc(p.rx.name) : ''}</span>
+        <div class="clinks">${callLinks({call: p.call, loc: {}})}<a class="clink" data-unpin="${esc(p.call)}">✕ Remove from map</a></div>`).addTo(pinLayer);
+    L.marker(end, {icon: L.divIcon({className: 'pinLbl', html: `<span>📌 ${esc(p.call)}</span><b data-unpin="${esc(p.call)}" title="Remove from map">✕</b>`, iconSize: [0, 0]})}).addTo(pinLayer);
+  }
+}
+drawPins();
+document.addEventListener('click', e => {
+  const u = e.target.closest && e.target.closest('[data-unpin]');
+  if (u) { e.preventDefault(); e.stopPropagation(); unpinCall(u.dataset.unpin); return; }
+  const k = e.target.closest && e.target.closest('[data-pincall]');
+  if (k) {
+    e.preventDefault(); const c = dec.calls.find(x => x.call === k.dataset.pincall); if (!c || !c.loc) return;
+    pinCall({call: c.call, lat: c.loc.lat, lon: c.loc.lon, where: [c.loc.city, c.loc.country].filter(Boolean).join(', '), freq: c.freq,
+             rx: st.rx ? {lat: st.rx.lat, lon: st.rx.lon, name: (st.rx.name || '').replace(/\s*\(.*$/, '').slice(0, 40)} : null});
+    map.closePopup();
+  }
+}, true);
 document.addEventListener('click', e => {
   const c = e.target.closest && e.target.closest('.call'); if (!c) return;
   const x = dec.calls.find(k => k.call === c.dataset.call);

@@ -617,3 +617,9 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 #boot .bootLogo{flex-direction:row;gap:clamp(16px,2.4vw,34px)}
 #boot .bootLogo img{width:clamp(84px,11vw,150px);height:auto;border-radius:50%;background:#fff}
 #boot .bootText{display:flex;flex-direction:column;align-items:center}
+/* pinned stations on the map */
+.pinLbl{white-space:nowrap}
+.pinLbl span{position:absolute;left:9px;top:-8px;color:#7fd1ff;font:700 11px system-ui;text-shadow:0 0 3px #000}
+.pinLbl b{position:absolute;left:-22px;top:-20px;width:14px;height:14px;border-radius:50%;background:#151c22;border:1px solid #7fd1ff;color:#cfe9ff;
+  font:700 9px/12px Arial,sans-serif;text-align:center;cursor:pointer;opacity:.75}
+.pinLbl b:hover{opacity:1;background:#a3262d;border-color:#ff8a80}
