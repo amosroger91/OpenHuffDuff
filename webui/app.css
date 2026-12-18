@@ -655,3 +655,19 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 /* while the cover swings, a shadow sweeps over the right-hand page */
 #logbook .bookPages > *{transition:filter .6s}
 #logbook.shown:not(.opened) #lbBody,#logbook.shown:not(.opened) .pageHead,#logbook.shown:not(.opened) #lbFoot{filter:brightness(.82)}
+
+/* ---- world-map layers: zones, moon, satellites, events, clocks */
+.leaflet-tooltip.zonel{background:transparent;border:none;box-shadow:none;font:700 13px ui-monospace,Consolas,monospace;padding:0;text-shadow:0 0 3px #000,0 0 6px #000}
+.leaflet-tooltip.zonel::before{display:none}
+.leaflet-tooltip.zonel.cq{color:#ff9cc8}
+.leaflet-tooltip.zonel.itu{color:#b5dcff;font-size:11px}
+.moonicon svg{filter:drop-shadow(0 0 4px rgba(230,230,255,.6))}
+.saticon{color:#9ad0ff;font:900 16px/18px Arial,sans-serif;text-align:center;text-shadow:0 0 4px #000,0 0 2px #000}
+.saticon.iss{font-size:17px;filter:drop-shadow(0 0 4px #ffd166)}
+.evicon{font-size:17px;line-height:20px;text-align:center;filter:drop-shadow(0 1px 2px #000)}
+#clocks{display:grid;grid-template-columns:repeat(3,auto);gap:2px 14px;padding:6px 10px;background:#151c22e6;border:1px solid #33404b;border-radius:7px;
+  font:11px ui-monospace,Consolas,monospace;color:#9fb0bf}
+#clocks div{display:flex;gap:6px;align-items:baseline}
+#clocks span{min-width:72px;color:#7d8c99}
+#clocks b{color:#ffd38a;font-size:13px}
+#clocks i{font-style:normal;color:#5f6e7a;font-size:10px}

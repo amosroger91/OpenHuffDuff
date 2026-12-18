@@ -11,11 +11,12 @@ import threading
 import time
 
 import identify
+import geolayers
 import logbook
 import monitor
 
 # modules added after the server started aren't in its hot-reload list: reload them here when they change
-EXTRA_HOT = ('logbook',)
+EXTRA_HOT = ('logbook', 'geolayers')
 
 
 def _watch():
@@ -73,6 +74,19 @@ def handle(h, method, path, q, body):
         if path == '/api/transcript':
             return _send(h, {'lines': identify.transcript(float(q['f']), tol=float(q.get('tol', 2.5)),
                                                          since_s=float(q.get('since', 86400)), limit=500)})
+        if path in ('/api/geo/cq', '/api/geo/itu'):
+            b = geolayers.zones(path[-3:].strip('/')).encode('utf-8')
+            h.send_response(200); h.send_header('Content-Type', 'application/json'); h.send_header('Cache-Control', 'max-age=86400')
+            h.send_header('Content-Length', str(len(b))); h.end_headers(); h.wfile.write(b)
+            return True
+        if path == '/api/geo/dx':
+            return _send(h, geolayers.dxcluster())
+        if path == '/api/geo/sats':
+            return _send(h, geolayers.satellites())
+        if path == '/api/geo/events':
+            return _send(h, geolayers.events())
+        if path == '/api/geo/weather':
+            return _send(h, geolayers.weather_tiles())
         if path == '/api/logbook':
             if q.get('view') == 'stations':
                 return _send(h, {'stations': logbook.stations(q.get('q', ''))})
