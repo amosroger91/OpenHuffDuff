@@ -520,8 +520,8 @@ a.clink:hover{border-color:#7fd1ff;background:#1a2630}
   background:rgba(40,30,20,.85);border:1px solid #c9b68c;border-radius:12px;padding:3px 10px;box-shadow:0 4px 10px rgba(0,0,0,.5)}
 #qslStack.many #qslClear{display:block}
 #qslClear:hover{background:#b3262d;border-color:#b3262d}
-.qslX{position:absolute;right:6px;top:5px;width:22px;height:22px;border-radius:50%;border:1px solid rgba(60,40,20,.4);background:rgba(255,250,235,.7);
-  color:#5a4a33;font:700 12px/1 Georgia,serif;cursor:pointer;opacity:.55;transition:opacity .15s,background .15s}
+.qslX{position:absolute;right:6px;top:5px;width:22px;height:22px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;border:1px solid rgba(60,40,20,.4);background:rgba(255,250,235,.7);
+  color:#5a4a33;font:700 12px/1 Arial,sans-serif;cursor:pointer;opacity:.55;transition:opacity .15s,background .15s}
 .qsl:hover .qslX{opacity:1}
 .qslX:hover{background:#b3262d;color:#fff;border-color:#b3262d}
 .qsl{pointer-events:auto;cursor:pointer;position:relative;width:340px;padding:14px 18px 12px;color:#2a2219;
