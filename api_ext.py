@@ -114,6 +114,11 @@ def handle(h, method, path, q, body):
         if path == '/api/logbook/remove':
             e = logbook.remove(body.get('id'))
             return _send(h, {'removed': e} if e else {'error': 'no such entry'}, 200 if e else 404)
+        if path == '/api/conversation/reset':
+            if body.get('confirm') != 'erase':
+                return _send(h, {'error': 'confirm with {"confirm": "erase"}'}, 400)
+            n, name = conversation.reset()
+            return _send(h, {'removed': n, 'backup': name})
         if path == '/api/logbook/reset':
             if body.get('confirm') != 'erase':          # the page must say so explicitly
                 return _send(h, {'error': 'confirm with {"confirm": "erase"}'}, 400)

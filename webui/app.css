@@ -641,3 +641,8 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
   background:linear-gradient(#2a2f36,#171b20);border:1px solid #3a4350;border-radius:4px;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 3px rgba(0,0,0,.6);cursor:pointer;opacity:.92}
 #wfBand:hover{opacity:1;border-color:#5a6676}
 #wfBand option,#wfBand optgroup{background:#12161b;color:#dfe7ef}
+
+#cvConfirm{display:none;margin:0 14px 10px;padding:8px 12px;border:1.5px dashed #a3262d;border-radius:4px;background:#fff4e6;font:13px Georgia,serif;color:#3b2a1a}
+#cvConfirm.on{display:block}
+#cvConfirm .ink{margin-left:8px}
+.book #cvConfirm .ink.warn{color:#fff;background:#a3262d;border-color:#a3262d}

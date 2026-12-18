@@ -9,9 +9,12 @@ cvWrap.innerHTML = `<div id="cvBar" class="book">
       <div class="pageTitle">Conversations<small>what was said, by speaker</small></div>
       <select id="cvSel" title="Which conversation"></select>
       <button class="ink" id="cvNow" title="The conversation on the frequency you are tuned to">On my frequency</button>
+      <button class="ink" id="cvCopy" title="Copy this whole conversation to the clipboard as text">Copy to clipboard</button>
+      <button class="ink warn" id="cvReset" title="Clear every saved conversation (asks first; a backup is kept)">Reset transcript</button>
       <span style="flex:1"></span>
       <span id="cvPageNo"></span>
       <button class="ink x" id="cvClose" title="Close the book (Esc)">✕</button></div>
+    <div id="cvConfirm" class="lbConfirmBox"></div>
   </div>
   <div id="cvStage" class="closed"><div id="cvFlip"></div>
     <button class="lbTurn prev" title="Previous page (←)">‹</button><button class="lbTurn next" title="Next page (→)">›</button></div>`;
@@ -58,6 +61,7 @@ async function cvLoad(rebuild) {
   const d = cv.id ? await fetch('/api/conversation?id=' + encodeURIComponent(cv.id)).then(r => r.json()).catch(() => null) : null;
   const g = cvGeom();
   const el = html => { const t = document.createElement('div'); t.innerHTML = html.trim(); return t.firstChild; };
+  cv.data = d && !d.error ? d : null;
   const blocks = [];
   let title = 'Nothing heard yet';
   if (d && !d.error) {
@@ -137,3 +141,36 @@ setInterval(async () => {
   const s = cv.list.find(x => x.id === cv.id); if (s && s.end > prev) cvLoad(false);
 }, 8000);
 let cvRs; window.addEventListener('resize', () => { if (!cv.open) return; clearTimeout(cvRs); cvRs = setTimeout(() => cvLoad(false), 400); });
+
+// the whole conversation as plain text, for pasting anywhere
+function cvText(d) {
+  const L = [`${(+d.freq).toFixed(1)} kHz ${(d.mode || '').toUpperCase()} · ${cvDay(d.start)} ${cvFmt(d.start)}–${cvFmt(d.end)} UTC${d.rx ? ' · via ' + d.rx : ''}`];
+  if (d.people.length) L.push('On the air: ' + d.people.map(p => p.name + (p.rssi != null ? ` (${p.rssi} dBm)` : '')).join(', '));
+  L.push('');
+  for (const l of d.lines) L.push(`${cvFmt(l.t)}  ${l.who}: ${l.text}${l.original && l.original !== l.text ? ` [${l.lang || ''}: ${l.original}]` : ''}`);
+  return L.join('\n');
+}
+$('#cvCopy').onclick = async () => {
+  const b = $('#cvCopy'), d = cv.data;
+  if (!d) { b.textContent = 'Nothing to copy'; setTimeout(() => b.textContent = 'Copy to clipboard', 1600); return; }
+  const t = cvText(d);
+  try { await navigator.clipboard.writeText(t); }
+  catch (x) { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  b.textContent = `Copied ${d.lines.length} line${d.lines.length === 1 ? '' : 's'} ✓`; setTimeout(() => b.textContent = 'Copy to clipboard', 1800);
+};
+$('#cvReset').onclick = () => {
+  const box = $('#cvConfirm'), n = cv.list.length;
+  box.innerHTML = n ? `Clear all ${n} saved conversation${n === 1 ? '' : 's'}? A backup copy is kept in the data folder.
+      <button class="ink warn" id="cvResetYes">Yes, clear the transcript</button><button class="ink" id="cvResetNo">Cancel</button>`
+    : 'There are no saved conversations. <button class="ink" id="cvResetNo">OK</button>';
+  box.classList.add('on');
+  $('#cvResetNo').onclick = () => box.classList.remove('on');
+  const yes = $('#cvResetYes');
+  if (yes) yes.onclick = async () => {
+    yes.disabled = true;
+    await fetch('/api/conversation/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({confirm: 'erase'})}).catch(() => null);
+    box.classList.remove('on'); cv.id = null; cv.last = null;
+    await cvList(); await cvLoad(true);
+    setTimeout(() => { if (cv.pf && cv.open) { $('#cvStage').classList.remove('closed'); cv.pf.flipNext('bottom'); } }, 100);
+  };
+};

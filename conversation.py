@@ -215,3 +215,29 @@ def get(sid):
     people, lines = speakers(s)
     return dict(id=s['id'], freq=s['freq'], mode=s.get('mode'), rx=s['rx'], start=s['start'], end=s['end'],
                 people=people, lines=lines, has_strength=any(l['rssi'] is not None or l['voice'] for l in lines))
+
+
+def reset():
+    """Clear every saved conversation. The transcript files are moved, not deleted, into
+    data/transcripts-backup-<UTC time>/ so they can be put back by hand. Returns (files moved, folder name)."""
+    import shutil
+    try:
+        import identify
+        lock = identify._tlock
+    except Exception:
+        import threading
+        lock = threading.Lock()
+    files = glob.glob(os.path.join(TDIR, '*kHz.jsonl'))
+    if not files:
+        return 0, None
+    name = 'transcripts-backup-%s' % time.strftime('%Y%m%d-%H%M%S', time.gmtime())
+    dst = os.path.join(os.path.dirname(TDIR), name)
+    os.makedirs(dst, exist_ok=True)
+    n = 0
+    with lock:
+        for f in files:
+            try:
+                shutil.move(f, os.path.join(dst, os.path.basename(f))); n += 1
+            except OSError:
+                pass
+    return n, name
