@@ -51,6 +51,13 @@ $('#step').onchange = e => { st.step = parseFloat(e.target.value); renderVFO(); 
     items.forEach(([n, lo, hi], i) => { const o = document.createElement('option'); o.value = gi + ':' + i;
       o.textContent = lo === hi ? `${n}  (${lo} kHz)` : `${n}  (${lo}–${hi})`; og.appendChild(o); });
     sel.appendChild(og); });
+  // a second copy sits on the waterfall's band strip ("jump to band"); both work the same
+  const wb = document.createElement('select'); wb.id = 'wfBand'; wb.title = 'Jump to a band';
+  wb.innerHTML = sel.innerHTML.replace('<option value="">—</option>', '<option value="">Jump to band ▾</option>');
+  $('#wfwrap').appendChild(wb);
+  const placeWb = () => { const b = $('#bands'); wb.style.top = (b.offsetTop + (b.offsetHeight - wb.offsetHeight) / 2) + 'px'; };
+  placeWb(); new ResizeObserver(placeWb).observe($('#wfwrap'));
+  wb.onchange = () => { if (!wb.value) return; sel.value = wb.value; sel.onchange(); wb.value = ''; wb.blur(); };
   sel.onchange = () => {
     if (!sel.value) return;
     const [gi, i] = sel.value.split(':').map(Number), [, lo, hi, mode] = BANDS[gi][1][i];

@@ -634,3 +634,10 @@ body.resizing #map, body.resizing iframe{pointer-events:none}
 .cvPeople li{line-height:28px;font-size:14px}
 .cvPeople li .dim{font:italic 11.5px Georgia,serif}
 .cvNote{font:italic 12px/28px Georgia,serif;color:#8a7558}
+
+/* jump-to-band menu on the waterfall's band strip */
+#wfwrap{position:relative}
+#wfBand{position:absolute;left:6px;z-index:6;height:22px;padding:0 6px;font:600 11px/20px system-ui,sans-serif;color:#ffcf8a;
+  background:linear-gradient(#2a2f36,#171b20);border:1px solid #3a4350;border-radius:4px;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 3px rgba(0,0,0,.6);cursor:pointer;opacity:.92}
+#wfBand:hover{opacity:1;border-color:#5a6676}
+#wfBand option,#wfBand optgroup{background:#12161b;color:#dfe7ef}

@@ -479,7 +479,7 @@ The **On this frequency** panel updates as you tune:
   from your receiver.
 - **Find a station:** search by name, country or site; click a result to tune to it.
 
-The waterfall has a **band strip** under the frequency scale: coloured allocation bars, ◆ service channels,
+The waterfall has a **band strip** under the frequency scale, with a **Jump to band** menu at its left end (broadcast, amateur and time-station bands: picking one tunes there in the usual mode and fits the band on the waterfall): coloured allocation bars, ◆ service channels,
 and ticks for stations on air (named when zoomed in to about 1 MHz). Hover for details; click a tick to
 tune exactly to that station.
 
