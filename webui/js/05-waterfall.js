@@ -28,7 +28,7 @@ async function startWaterfall(gen, keep) {
   try { res = await fetch(`/api/waterfall?sid=${SID}&cf=${cf.toFixed(3)}&zoom=${zoom}`, {signal: ctl.signal}); }
   catch (e) { if (gen === audio.gen && wf.ctrl === ctl && !ctl.signal.aborted) wfLost(gen, 'No answer'); return; }
   if (!res.ok) { let m = 'not available'; try { m = (await res.json()).error; } catch (e) {}
-    if (gen === audio.gen) { if (keep) wfLost(gen, 'Refused'); else wfMsg('Waterfall ' + m); } return; }
+    if (gen === audio.gen && wf.ctrl === ctl) wfLost(gen, 'not available (' + String(m).replace(/\.$/, '') + ')'); return; }   // keep trying: a slot often frees up
   wf.live = true; wf.lastData = wf.connectedAt = performance.now(); wfMsg('');
   const reader = res.body.getReader();
   let buf = new Uint8Array(0);
