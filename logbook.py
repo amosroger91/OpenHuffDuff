@@ -182,6 +182,23 @@ def remove(eid):
     return None
 
 
+def reset():
+    """Empty the log. The old log is kept as data/logbook-backup-<UTC time>.json first, so it can be
+    put back by hand. Returns (number of entries removed, backup file name or None)."""
+    with _lock:
+        L = _load()
+        n, name = len(L), None
+        if n:
+            name = 'logbook-backup-%s.json' % time.strftime('%Y%m%d-%H%M%S', time.gmtime())
+            with open(os.path.join(os.path.dirname(PATH), name), 'w', encoding='utf-8') as f:
+                json.dump(L, f, ensure_ascii=False)
+        L.clear()
+        os.makedirs(os.path.dirname(PATH), exist_ok=True)
+        with open(PATH, 'w', encoding='utf-8') as f:    # an empty file, so the log isn't rebuilt from transcripts
+            json.dump([], f)
+    return n, name
+
+
 def restore(e):
     """Put back an entry that was just removed (Undo)."""
     if not isinstance(e, dict) or not e.get('id') or not e.get('call'):

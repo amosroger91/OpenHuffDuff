@@ -221,7 +221,7 @@ unchanged at 88 km. Two runs only, so the extra-delay values will firm up with m
 
 ![The log book open over the map, entries hand-written on ruled paper, with a QSL card arriving](docs/logbook.jpg)
 
-**Layout.** Drag the thin handles between the map and the waterfall, and between the waterfall and the radio panel, to give each the height you want; the sizes are remembered. Double-click a handle to go back to the default.
+**Layout.** ⛶ (top left of the map) makes the whole app full screen. Drag the thin handles between the map and the waterfall, and between the waterfall and the radio panel, to give each the height you want; the sizes are remembered. Double-click a handle to go back to the default.
 
 Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR) is written to a local logbook, `data/logbook.json`, with the time (UTC), frequency, band, mode (what was on the air: "FT8 (digital)", "SSB voice (LSB)", "CW"…), decoder, the receiver that heard it, the words around it, and where the callsign is licensed. Hearing the same station on the same channel and receiver within 10 minutes adds to its count instead of making a new line.
 
@@ -229,6 +229,7 @@ Every callsign the decoders pick out (speech, Morse, RTTY, PSK31, FT8, FT4, WSPR
 - **✎ Write entry** (or `n` with the book open) writes in a station the decoders missed: call, frequency, mode, UTC time, receiver and notes, filled in from what you're tuned to. Hand-written entries are marked ✎.
 - **Strike out** a line the decoder got wrong with the ✕ at its end: it's crossed through in red pencil and removed, with **Undo** for a few seconds.
 - **CSV ↓ / ADIF ↓** download the log (filtered by the search box). ADIF entries are marked `SWL=Y`: heard, not worked.
+- **Reset log** (in the book's header) erases every entry after you confirm on the page; the old log is first saved as `data/logbook-backup-<time>.json`.
 - **QSL cards:** each new station logged pops up as a vintage-style QSL card on the right side of the window, newest on top, as many as fit down the screen. ✕ dismisses one, **✕ dismiss all** clears them, hovering keeps a card up, and clicking one opens the logbook. Cards leave by themselves after 20 seconds.
 
 ## The web UI in detail

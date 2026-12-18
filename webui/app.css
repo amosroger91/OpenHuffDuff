@@ -561,3 +561,17 @@ body.resizing, body.resizing *{cursor:row-resize !important;user-select:none !im
 body.resizing #map, body.resizing iframe{pointer-events:none}
 #panel.sized{overflow:auto;align-items:stretch}
 #panel.sized > *{min-height:0}
+
+/* full screen button, top-left under the zoom buttons */
+#fullBtn{position:absolute;left:10px;top:84px;z-index:1000;width:34px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;
+  background:#151c22e6;border:1px solid #33404b;border-radius:7px;color:#c9d3db;font:16px/1 Arial,sans-serif;cursor:pointer}
+#fullBtn:hover{border-color:#6b8aa5;color:#fff}
+#app.noside #sideOpen{left:50px}
+/* logbook reset */
+.book .ink.warn{color:#a3262d;border-color:#a3262d66}
+.book .ink.warn:hover{background:#a3262d;color:#fff}
+#lbConfirm{display:none;margin:0 18px 8px 92px;padding:8px 12px;border:1.5px dashed #a3262d;border-radius:4px;background:#fff4e6;
+  font:13px Georgia,serif;color:#3b2a1a}
+#lbConfirm.on{display:block}
+#lbConfirm .ink{margin-left:8px}
+.book #lbConfirm .ink.warn{color:#fff;background:#a3262d;border-color:#a3262d}

@@ -17,7 +17,9 @@ lbWrap.innerHTML = `<div id="logbook" class="book">
         <button class="ink" id="lbAdd" title="Write in a station the decoder missed (n)">✎ Write entry</button>
         <a class="ink" id="lbCsv" title="Download the log as a spreadsheet (CSV)">CSV ↓</a>
         <a class="ink" id="lbAdif" title="Download the log as ADIF, for logging programs (marked as SWL: heard, not worked)">ADIF ↓</a>
+        <button class="ink warn" id="lbReset" title="Erase every entry in the log (asks first; a backup is kept)">Reset log</button>
         <button class="ink x" id="lbClose" title="Close the book (Esc)">✕</button></div>
+      <div id="lbConfirm"></div>
       <div id="lbBody"></div>
       <div id="lbFoot"></div>
       <div id="lbUndo"></div>
@@ -221,3 +223,25 @@ function qsl(e) {
   qslCount();
   c._t = setTimeout(() => qslGone(c), 20000);
 }
+
+// Reset the log: asks on the page first; the server keeps a backup file of the old log
+$('#lbReset').onclick = async () => {
+  const box = $('#lbConfirm');
+  if (box.classList.contains('on')) { box.classList.remove('on'); return; }
+  const d = await fetch('/api/logbook?limit=100000').then(r => r.json()).catch(() => null);
+  const n = d && d.entries ? d.entries.length : 0;
+  box.innerHTML = n ? `<b>Erase all ${n} entr${n === 1 ? 'y' : 'ies'} from the log?</b> This can't be undone here; a backup copy of the old log is kept in the data folder.
+      <button class="ink warn" id="lbResetYes">Yes, erase the log</button><button class="ink" id="lbResetNo">Cancel</button>`
+    : 'The log is already empty. <button class="ink" id="lbResetNo">OK</button>';
+  box.classList.add('on');
+  $('#lbResetNo').onclick = () => box.classList.remove('on');
+  const yes = $('#lbResetYes');
+  if (yes) yes.onclick = async () => {
+    yes.disabled = true;
+    const r = await fetch('/api/logbook/reset', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({confirm: 'erase'})}).then(r => r.json()).catch(() => null);
+    box.innerHTML = r && !r.error ? `Log erased (${r.removed} entries).${r.backup ? ` Backup: <code>data/${esc(r.backup)}</code>` : ''}` : 'Could not erase the log.';
+    setTimeout(() => box.classList.remove('on'), 6000);
+    for (const c of [...document.querySelectorAll('#qslStack .qsl')]) qslGone(c);
+    lbLoad();
+  };
+};
